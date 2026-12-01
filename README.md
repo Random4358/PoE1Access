@@ -1,4 +1,4 @@
-# Path of Exile Access (PoE1Access)
+﻿# Path of Exile Access (PoE1Access)
 
 An accessibility mod that makes **Path of Exile 1** playable without seeing the screen. It reads
 menus, items, panels and the passive tree through your screen reader (NVDA, JAWS and others,
@@ -23,7 +23,7 @@ memory. The mod only reads: it never changes the game and never presses anything
   your orders, and each currency in the picker with how many you have), the market search's
   listings (item, price, when listed, then the item's lines), the merchant panel and price notes
   ("Asking 5 Chaos Orb"), and the price menu's amount. Not tested in the game yet.
-- **Menu sounds:** a tick when the selection moves in a window or menu, a bump when it cannot.
+- **Menu sounds:** a tick when the selection moves in a window or menu (silence at the end of a list).
 - **Character sheet and skills panel:** every stat, stepped through one by one.
 - **Passive tree:** each node's type, state, what it does, how many points away it is, and the
   nodes linked to it with their direction on screen.

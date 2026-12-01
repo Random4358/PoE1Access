@@ -708,7 +708,7 @@ internal static class Synth
     }
 
     // Target down: the enemy you were on has died; a short fall from 700 to 220 Hz.
-    // Menu sounds (MenuSounds.cs). Moved: a soft, short wooden tick. Edge: a dull low bump.
+    // Menu sounds (MenuSounds.cs): moved, a soft, short wooden tick.
     public static float[] MenuMove()
     {
         var b = Buffer(0.05);
@@ -721,26 +721,6 @@ internal static class Synth
             Put(b, i, (float)((Math.Sin(2 * Math.PI * 1500 * t) * 0.6 + Math.Sin(2 * Math.PI * 2950 * t) * 0.2) * env * 0.45), g);
         }
         return b;
-    }
-
-    public static float[] MenuEdge()
-    {
-        var b = Buffer(0.11);
-        int n = b.Length / 2;
-        var g = Gains(0f);
-        var rnd = new Random(7);
-        double lp = 0;
-        for (int i = 0; i < n; i++)
-        {
-            double t = (double)i / SR;
-            double env = Math.Min(1, t / 0.002) * Math.Exp(-t / 0.045);
-            lp += ((rnd.NextDouble() * 2 - 1) - lp) * 0.15;
-            // A firm low knock: two body tones and a short burst of noise for the impact.
-            double v = Math.Sin(2 * Math.PI * (190 - 60 * t / 0.11) * t) * 0.9 +
-                       Math.Sin(2 * Math.PI * 95 * t) * 0.5 + lp * (t < 0.012 ? 1.2 : 0.3);
-            Put(b, i, (float)(v * env), g);
-        }
-        return Normalize(b, 0.95f);
     }
 
     public static float[] TargetDown(float pan)

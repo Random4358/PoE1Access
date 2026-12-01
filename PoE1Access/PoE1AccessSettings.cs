@@ -158,7 +158,7 @@ public class PoE1AccessSettings : ISettings
     // A steady hum on the game's target: from its side, higher as its life falls, a falling note
     // when it dies; the blips then only for a target that matters.
     public ToggleNode TargetTone { get; set; } = new ToggleNode(true);
-    // In windows and menus: a tick when the selection moves, a bump when nothing moves.
+    // In windows and menus: a tick when the selection moves (nothing when it cannot).
     public ToggleNode MenuSounds { get; set; } = new ToggleNode(true);
     // Monsters that raise the dead: named "reviver", a sound of their own, "reviving" said, and
     // kept in the scanner for 30 seconds after they run out of view.

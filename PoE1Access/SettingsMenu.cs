@@ -114,7 +114,7 @@ public partial class PoE1AccessCore
                     Words = v => v == 0 ? T("all items", "todos los objetos") : v == 1 ? T("magic or better", "mágicos o mejores") : T("valuable only", "solo los valiosos"),
                 },
                 Sw(T("Target tone", "Tono del objetivo"), Settings.TargetTone),
-                Sw(T("Menu sounds: a tick when the selection moves, a bump when it cannot", "Sonidos de menú: un clic cuando la selección se mueve, un golpe cuando no puede"), Settings.MenuSounds),
+                Sw(T("Menu sounds: a tick when the selection moves", "Sonidos de menú: un clic cuando la selección se mueve"), Settings.MenuSounds),
                 Sw(T("Monsters that revive others: their own sound and warnings", "Monstruos que resucitan a otros: su propio sonido y avisos"), Settings.ReviverAlerts),
                 Sw(T("Targeting blips", "Pitidos de apuntado"), Settings.CrosshairBeep),
                 Sw(T("Melee reach ping", "Aviso de alcance cuerpo a cuerpo"), Settings.ReachPing),
@@ -198,7 +198,6 @@ public partial class PoE1AccessCore
         items.Add(S(T("Charge lost", "Carga perdida"), T("a charge lost", "pierdes una carga"), () => Synth.Charge(0, false), enemy));
         items.Add(S(T("Level up", "Subida de nivel"), T("you gained a level", "has subido de nivel"), Synth.LevelUp, enemy));
         items.Add(S(T("Menu move", "Movimiento en menú"), T("in a window or menu, the selection moved to something new", "en una ventana o menú, la selección ha pasado a algo nuevo"), Synth.MenuMove, () => 0.55f));
-        items.Add(S(T("Menu edge", "Borde del menú"), T("you pressed a direction in a window or menu and nothing moved: the end of a list", "has pulsado una dirección en una ventana o menú y nada se ha movido: el final de una lista"), Synth.MenuEdge, () => 0.6f));
         var objects = new (Synth.WorldCue Kind, string Label, string Meaning)[]
         {
             (Synth.WorldCue.Chest, T("Chest", "Cofre"), T("a chest you have not opened", "un cofre que no has abierto")),
