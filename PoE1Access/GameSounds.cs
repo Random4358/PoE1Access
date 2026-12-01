@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -26,6 +26,7 @@ internal sealed class GameSounds : IDisposable
     private readonly Dictionary<string, IntPtr> _events = new Dictionary<string, IntPtr>(StringComparer.Ordinal);
     public bool Available { get; private set; }
     public string Error { get; private set; } = "";
+    public string MissingBanks { get; private set; } = "";
 
     [StructLayout(LayoutKind.Sequential)]
     private struct Vec { public float X, Y, Z; }
@@ -112,6 +113,10 @@ internal sealed class GameSounds : IDisposable
                 if (r != 0) { Error = "bank " + bank + ": " + r; return; }
             }
             Available = true;
+            // The sounds the settings can choose for menus and the guide (SoundChoices): each bank
+            // only if it loads.
+            foreach (string bank in SoundChoices.Banks)
+                if (_loadBank(_system, Path.Combine(desktop, bank), 0, out _) != 0) MissingBanks += bank + " ";
             if (_getCore(_system, out _core) != 0) _core = IntPtr.Zero;
         }
         catch (Exception ex) { Error = ex.GetType().Name + ": " + ex.Message; }

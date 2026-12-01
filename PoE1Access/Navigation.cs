@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
@@ -730,6 +730,10 @@ internal sealed partial class Navigator
     // items, kept moving with them, and short sounds repeating.
     public SoundPack Pack;
     public GameSounds PackAudio;
+    // The game's sounds for the guide (always, unlike GameAudio, which follows the loot setting),
+    // and which one the settings chose.
+    public GameSounds GameSfx;
+    public int GuideSound;
     private readonly Dictionary<long, (IntPtr Channel, string File)> _lootLoops = new Dictionary<long, (IntPtr, string)>();
     private long _lootLoopsTouchedMs;
 
@@ -2283,7 +2287,10 @@ internal sealed partial class Navigator
         Vector2 sd = ScreenDir(p, aim);
         float pan = Math.Max(-1f, Math.Min(1f, sd.X));
         float pitch = sd.Y > 0.4f ? 1.25f : sd.Y < -0.4f ? 0.8f : 1f;
-        _audio.Play("chime:" + Math.Round(pan, 1) + ":" + pitch, () => Synth.Chime((float)Math.Round(pan, 1), pitch), _guideVolume());
+        // The chosen guide sound (SoundChoices.Guide): one of the game's, or the mod's chime.
+        string guideEvent = SoundChoices.Event(SoundChoices.Guide, GuideSound);
+        if (guideEvent == null || GameSfx == null || !GameSfx.Play(guideEvent, pan, pitch, _guideVolume() * AudioEngine.Master))
+            _audio.Play("chime:" + Math.Round(pan, 1) + ":" + pitch, () => Synth.Chime((float)Math.Round(pan, 1), pitch), _guideVolume());
 
         // 1.2 s far away down to 0.25 s close.
         float t = Math.Min(1f, remaining / 120f);

@@ -378,8 +378,19 @@ open"), so one that still says nothing can be found: please send the log.
   other menu.
 
 MENU SOUNDS
-In any window or menu, a soft tick plays each time the selection moves to something new. When
+In any window or menu, a sound plays each time the selection moves to something new. When
 nothing moves (the end of a list), nothing plays. Setting "Menu sounds" (Sounds on or off).
+
+SOUNDS FROM THE GAME
+So the mod fits the game's own sound design, two of its sounds can be chosen from the game's
+own, played from your installed game (nothing is copied or shipped):
+- "Menu sound": the game's button click (the default), four other clicks of the game, the map
+  device's selection, or the mod's own tick.
+- "Guide sound": the mod's own chime (the default), the Azmeri guiding light wisp, the same
+  fading, the Deepwater ghost lantern's whisper or glow, a sacred wisp's voice, a wisp flying
+  past, or the light shrine. It still comes from the guide's side, higher or lower for ahead
+  or behind, and faster as you get closer.
+Both are under Sounds in the mod's settings; moving through the choices plays each one.
 
 TOOLTIPS IN MENUS
 

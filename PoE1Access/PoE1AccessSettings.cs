@@ -160,6 +160,10 @@ public class PoE1AccessSettings : ISettings
     public ToggleNode TargetTone { get; set; } = new ToggleNode(true);
     // In windows and menus: a tick when the selection moves (nothing when it cannot).
     public ToggleNode MenuSounds { get; set; } = new ToggleNode(true);
+    // Which sound the menu tick and the guide use (SoundChoices): the game's button click by
+    // default for menus; the mod's chime by default for the guide.
+    public RangeNode<int> MenuSoundChoice { get; set; } = new RangeNode<int>(1, 0, 6);
+    public RangeNode<int> GuideSoundChoice { get; set; } = new RangeNode<int>(0, 0, 7);
     // Monsters that raise the dead: named "reviver", a sound of their own, "reviving" said, and
     // kept in the scanner for 30 seconds after they run out of view.
     public ToggleNode ReviverAlerts { get; set; } = new ToggleNode(true);

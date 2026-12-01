@@ -115,6 +115,16 @@ public partial class PoE1AccessCore
                 },
                 Sw(T("Target tone", "Tono del objetivo"), Settings.TargetTone),
                 Sw(T("Menu sounds: a tick when the selection moves", "Sonidos de menú: un clic cuando la selección se mueve"), Settings.MenuSounds),
+                new MenuItem
+                {
+                    Label = T("Menu sound", "Sonido de menú"), Range = Settings.MenuSoundChoice, Step = 1,
+                    Words = v => SoundChoices.Name(SoundChoices.Menu, v), OnChange = _ => MenuMoved(true),
+                },
+                new MenuItem
+                {
+                    Label = T("Guide sound", "Sonido de la guía"), Range = Settings.GuideSoundChoice, Step = 1,
+                    Words = v => SoundChoices.Name(SoundChoices.Guide, v), OnChange = _ => SampleSound("guide"),
+                },
                 Sw(T("Monsters that revive others: their own sound and warnings", "Monstruos que resucitan a otros: su propio sonido y avisos"), Settings.ReviverAlerts),
                 Sw(T("Targeting blips", "Pitidos de apuntado"), Settings.CrosshairBeep),
                 Sw(T("Melee reach ping", "Aviso de alcance cuerpo a cuerpo"), Settings.ReachPing),
@@ -400,7 +410,9 @@ public partial class PoE1AccessCore
                 _audio.Play("sample:radar", () => Synth.Tock(0f, 1f), Settings.RadarVolume.Value / 100f);
                 break;
             case "guide":
-                _audio.Play("sample:guide", () => Synth.Chime(0f, 1f), Settings.GuideVolume.Value / 100f);
+                string ev = SoundChoices.Event(SoundChoices.Guide, Settings.GuideSoundChoice.Value);
+                if (ev == null || _gameSounds == null || !_gameSounds.Play(ev, 0f, 1f, Settings.GuideVolume.Value / 100f * master))
+                    _audio.Play("sample:guide", () => Synth.Chime(0f, 1f), Settings.GuideVolume.Value / 100f);
                 break;
         }
     }

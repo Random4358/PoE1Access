@@ -261,7 +261,7 @@ public partial class PoE1AccessCore : BaseSettingsPlugin<PoE1AccessSettings>
             _audio = new AudioEngine();
             PluginLog.Write("Audio: " + (_audio.Available ? "XAudio2 ready" : "unavailable: " + _audio.Error));
             _gameSounds = new GameSounds();
-            PluginLog.Write("Game sounds: " + (_gameSounds.Available ? "the game's FMOD banks are open" : "not used (" + _gameSounds.Error + ")"));
+            PluginLog.Write("Game sounds: " + (_gameSounds.Available ? "the game's FMOD banks are open" + (_gameSounds.MissingBanks.Length > 0 ? " (missing: " + _gameSounds.MissingBanks.Trim() + ")" : "") : "not used (" + _gameSounds.Error + ")"));
             _soundPack = new SoundPack();
             PluginLog.Write("Sound pack: " + (_soundPack.Available ? _soundPack.Folder + " (" + string.Join(", ", _soundPack.Names) + ")" : "none (no sounds folder beside PoE1Access.exe)"));
             _nav = new Navigator(GameController, _audio, t => Say(t, true), t => Say(t, false),
@@ -497,6 +497,8 @@ public partial class PoE1AccessCore : BaseSettingsPlugin<PoE1AccessSettings>
                 _nav.GameAudio = Settings.GameLootSounds.Value ? _gameSounds : null;
                 _nav.Pack = Settings.SoundPackSounds.Value ? _soundPack : null;
                 _nav.PackAudio = _gameSounds;
+                _nav.GameSfx = _gameSounds?.Available == true ? _gameSounds : null;
+                _nav.GuideSound = Settings.GuideSoundChoice.Value;
                 _nav.LootEvent ??= LootEventOf;
                 _nav.QuestObjectives ??= QuestObjectives;
                 _nav.LootVolume ??= () => Settings.LootVolume.Value / 100f;

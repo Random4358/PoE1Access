@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 
 namespace PoE1Access;
 
@@ -16,9 +16,13 @@ public partial class PoE1AccessCore
     private bool _menuRightOut;
 
     /// <summary>The selection moved to something new: the tick.</summary>
-    private void MenuMoved()
+    private void MenuMoved(bool sample = false)
     {
-        if (!Settings.MenuSounds.Value || _audio == null) return;
+        if ((!Settings.MenuSounds.Value && !sample) || _audio == null) return;
+        // The chosen sound (SoundChoices.Menu): the game's own click, or the mod's tick.
+        string ev = SoundChoices.Event(SoundChoices.Menu, Settings.MenuSoundChoice.Value);
+        if (sample) AudioEngine.Master = Settings.MasterVolume.Value / 100f;
+        if (ev != null && _gameSounds != null && _gameSounds.Play(ev, 0f, 1f, 0.7f * AudioEngine.Master)) return;
         _audio.Play("menu:move", Synth.MenuMove, 0.55f);
     }
 
