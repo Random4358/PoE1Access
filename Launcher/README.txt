@@ -380,7 +380,7 @@ open"), so one that still says nothing can be found: please send the log.
 MENU SOUNDS
 In any window or menu, a soft tick plays each time the selection moves to something new, and a
 dull bump when you press a direction and nothing moves (the end of a list). Not with the passive
-tree or Atlas open, where the D-pad drives the finders. Setting "Menu sounds" (Sounds on or off).
+tree, Atlas, waypoint world map or inventory open, where the stick moves freely. Setting "Menu sounds" (Sounds on or off).
 Not tested in the game yet: if a bump plays although the selection moved, please send the log.
 
 TOOLTIPS IN MENUS

@@ -9,8 +9,8 @@ namespace PoE1Access;
 //     reader, the Trade Market, the hover reader, dialogue options, empty equipment slots);
 //   - a dull bump when a direction is pressed (D-pad, or the left stick pushed past the middle)
 //     and nothing moves within a third of a second: the edge of a list, or a wall in a grid.
-// Not with the passive tree or Atlas open (the D-pad drives their finders there), nor in the
-// mod's own settings menu. Setting "Menu sounds" (Sounds on or off).
+// Not with the passive tree, Atlas, waypoint world map or inventory open, nor in the mod's own
+// settings menu. Setting "Menu sounds" (Sounds on or off).
 public partial class PoE1AccessCore
 {
     private long _menuPressMs = -1, _menuMovedMs;
@@ -28,7 +28,10 @@ public partial class PoE1AccessCore
     {
         if (!Settings.MenuSounds.Value || _audio == null || !Settings.ControllerCommands.Value) return;
         bool window = _escWasOpen || (_openPanels != null && _openPanels.Count > 0) || _marketIn;
-        bool finder = _openPanels != null && (_openPanels.Any(t => IsGameWord(t, PassivesTitle)) || Try(AtlasOpen, false));
+        // No bump where the stick moves freely and not every move is read: the passive tree and
+        // Atlas (the D-pad drives their finders), the waypoint's world map and the inventory.
+        bool finder = _openPanels != null && (_openPanels.Any(t => IsGameWord(t, PassivesTitle) || IsGameWord(t, WorldTitle) || IsGameWord(t, InventoryTitle)) ||
+                                              Try(AtlasOpen, false));
         if (!window || finder || MenuOpen) { _menuPressMs = -1; _menuStickOut = Try(() => _pad.LeftStick.Length() > 0.6f, false); return; }
 
         // The right stick pushed (the game's "Show Help"): whatever text appears next is read
@@ -51,9 +54,9 @@ public partial class PoE1AccessCore
             if (_menuMovedMs < _menuPressMs)
             {
                 PluginLog.Write("Menu edge: nothing moved");
-                // Full volume, not lowered under speech (a menu nearly always speaks): it was
-                // too quiet to hear at 0.6 under ducking (1 Dec 2026).
-                _audio.PlayPriority("menu:edge", Synth.MenuEdge, 1f, 0);
+                // Between the first try (too quiet to hear) and full volume (too loud and
+                // off-putting), both 1 Dec 2026.
+                _audio.Play("menu:edge", Synth.MenuEdge, 0.45f);
             }
             _menuPressMs = -1;
         }
