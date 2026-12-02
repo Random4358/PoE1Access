@@ -66,6 +66,7 @@ internal sealed partial class Navigator
     private int _gridW, _gridH;
     private long _gridLoadedMs = -100000;
     private uint _areaHash;
+    private long _nextInstancePlacesMs;
 
     private void RefreshGrid(long now)
     {
@@ -73,6 +74,8 @@ internal sealed partial class Navigator
         try { hash = _gc.IngameState.Data.CurrentAreaHash; } catch { }
         if (hash != _areaHash)
         {
+            // What was seen in the instance left is kept, the one entered recalled (InstanceMemory.cs).
+            Try(() => { SwitchInstance(hash); return true; }, false);
             _areaHash = hash;
             _grid = null;
             ResetAreaState();
@@ -372,8 +375,10 @@ internal sealed partial class Navigator
         if (p.X < 0) return;
         TrackSpeed(now, p);
         Reveal(p);
+        RestoreSeenGround();
         TrackDeath(p);
         RememberExits(now);
+        if (now >= _nextInstancePlacesMs) { _nextInstancePlacesMs = now + 500; Try(() => { RememberInstancePlaces(now); return true; }, false); }
         if (!uiBusy) TickAreaDescription(now, p);
 
         if (uiBusy)
@@ -1638,13 +1643,16 @@ internal sealed partial class Navigator
             items.AddRange(ReviversOutOfView(listed).ToList());
             return items.OrderBy(s => s.E == null || IsReviver(s.E) ? 0 : 1).ThenBy(s => (PosOf(s) - p).LengthSquared()).Take(40).ToList();
         }
+        var listedIds = new HashSet<long>(items.Where(s => s.E != null).Select(s => Try(() => (long)s.E.Id, 0L)));
         if (cat == Cat.Exits)
         {
             // Exits seen earlier in this area and now out of the game's range.
-            var live = new HashSet<long>(items.Where(s => s.E != null).Select(s => Try(() => (long)s.E.Id, 0L)));
             foreach (var kv in AreaExits())
-                if (!live.Contains(kv.Key) && (ExitSeen(kv.Value.Pos) || _knownPlaces.Contains(AreaKey(), "exit", kv.Value.Name))) items.Add(new ScanItem { Pos = kv.Value.Pos, Label = kv.Value.Name, Cat = Cat.Exits });
+                if (!listedIds.Contains(kv.Key) && (ExitSeen(kv.Value.Pos) || _knownPlaces.Contains(AreaKey(), "exit", kv.Value.Name))) { items.Add(new ScanItem { Pos = kv.Value.Pos, Label = kv.Value.Name, Cat = Cat.Exits }); listedIds.Add(kv.Key); }
         }
+        if (cat == Cat.Trial) foreach (long k in _trialSpots.Keys) listedIds.Add(k);
+        // Anything else seen in this instance, even before a restart, now out of range (InstanceMemory.cs).
+        if (Array.IndexOf(KeptCats, cat) >= 0) items.AddRange(RememberedPlaces(cat, listedIds).ToList());
         return items.OrderBy(s => (PosOf(s) - p).LengthSquared()).Take(40).ToList();
     }
 

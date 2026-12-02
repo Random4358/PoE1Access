@@ -377,6 +377,16 @@ open"), so one that still says nothing can be found: please send the log.
 - Setting a price: the amount box is read as you select it; the dropdowns are read like any
   other menu.
 
+WHAT THE SCANNER REMEMBERS
+Everything you have seen in an area, other than enemies, items on the ground and players, stays
+in the scanner after you walk away from it: exits, waypoints, characters, lore, doors, chests,
+objects, your quest's things and a trial's spots, where you saw them. So does the ground you
+have seen (the scanner's Explored and Unexplored). This is kept per instance of the area, even
+through exiting the game: go back into the same instance (the game keeps one for a while after
+you leave) and it is all there. A new instance of an area is laid out anew, so it starts fresh,
+except that the exits and quest things you have ever seen in that area are listed in it on any
+character once the game sends them. Kept in app\instances, removed after two days.
+
 MENU SOUNDS
 In any window or menu, a sound plays each time the selection moves to something new. When
 nothing moves (the end of a list), nothing plays. Setting "Menu sounds" (Sounds on or off).

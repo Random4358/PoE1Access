@@ -23,6 +23,8 @@ memory. The mod only reads: it never changes the game and never presses anything
   your orders, and each currency in the picker with how many you have), the market search's
   listings (item, price, when listed, then the item's lines), the merchant panel and price notes
   ("Asking 5 Chaos Orb"), and the price menu's amount. Not tested in the game yet.
+- **Scanner memory:** everything seen in an area instance (not enemies, loot or players), and the
+  ground seen, stays in the scanner after you walk away, and through exiting the game.
 - **Menu sounds:** a sound when the selection moves in a window or menu (silence at the end of a list).
   The menu sound and the guide sound can each be one of the game's own sounds, played from your
   installed game, so they fit its sound design.

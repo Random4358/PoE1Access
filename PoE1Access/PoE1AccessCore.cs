@@ -365,6 +365,7 @@ public partial class PoE1AccessCore : BaseSettingsPlugin<PoE1AccessSettings>
 
     public override void OnClose()
     {
+        try { _nav?.SaveInstanceNow(); } catch { }   // what this instance holds (InstanceMemory.cs)
         ReleaseInExileApiMutex();
         StopBackgroundLoop();
         try { _audio?.Dispose(); } catch { }
@@ -374,6 +375,7 @@ public partial class PoE1AccessCore : BaseSettingsPlugin<PoE1AccessSettings>
 
     public override void OnUnload()
     {
+        try { _nav?.SaveInstanceNow(); } catch { }
         ReleaseInExileApiMutex();
         StopBackgroundLoop();
         base.OnUnload();
