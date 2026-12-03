@@ -14,8 +14,9 @@ namespace PoE1Access;
 /// For each element it reads the first bytes of the element and tries every 8-byte-aligned
 /// offset as a game string (MSVC std::wstring layout: 16-byte buffer-or-pointer, then length,
 /// then capacity; short strings live inline). It also follows each pointer one level and scans
-/// the first bytes of what it points to. A candidate counts only if it decodes to clean,
-/// mostly-Latin text. The summary ranks offsets by how many elements gave clean text there.
+/// the first bytes of what it points to. A candidate counts only if it decodes to clean text in
+/// Latin letters or the client's own script. The summary ranks offsets by how many elements gave
+/// clean text there.
 ///
 /// Read-only: it only reads memory through ExileApi.
 /// </summary>
@@ -440,7 +441,9 @@ internal static class TextProbe
         return s.All(c => char.IsDigit(c) || char.IsLetter(c) || " %+-.,/()x:".IndexOf(c) >= 0);
     }
 
-    // Clean = almost all characters are Latin-range or whitespace, with at least two letters.
+    // Clean = almost all characters are Latin-range, whitespace or of the client's own script, with
+    // at least two letters, or one of that script ("예" is Korean for "Yes"). Only that script is let
+    // in: leftover memory read as text falls among the Chinese characters (two ASCII letters make one).
     private static bool IsClean(string s)
     {
         if (string.IsNullOrEmpty(s)) return false;
@@ -450,10 +453,30 @@ internal static class TextProbe
             if (c == '\0') return false;
             if (c < 0x250 && (c >= 0x20 || c == '\n' || c == '\r' || c == '\t')) good++;
             else if (c == 0x2013 || c == 0x2014 || c == 0x2019 || c == 0x2026) good++;
+            else if (InClientScript(c))
+            {
+                good++;
+                if (char.IsLetter(c)) letters += 2;
+            }
             if (char.IsLetter(c) && c < 0x250) letters++;
         }
         return letters >= 2 && good >= s.Length * 0.97;
     }
+
+    // The letters and punctuation the game writes the client's language with, beyond the Latin ones.
+    private static bool InClientScript(char c) => Loc.Language switch
+    {
+        "ru" => c >= 0x400 && c <= 0x4FF || c >= 0x2018 && c <= 0x201E,
+        "th" => c >= 0xE00 && c <= 0xE7F,
+        "ko" => c >= 0xAC00 && c <= 0xD7A3 || c >= 0x3131 && c <= 0x318E || EastAsianMark(c),
+        "ja" => c >= 0x3040 && c <= 0x30FF || c >= 0x4E00 && c <= 0x9FFF || EastAsianMark(c),
+        "zh-TW" => c >= 0x4E00 && c <= 0x9FFF || EastAsianMark(c),
+        _ => false,
+    };
+
+    // Quotes, dots, brackets and the full-width forms.
+    private static bool EastAsianMark(char c) =>
+        c >= 0x2010 && c <= 0x2027 || c >= 0x3000 && c <= 0x301F || c >= 0xFF01 && c <= 0xFF60;
 
     private static bool Plausible(long p) => p > 0x10000 && p < 0x7FFF_FFFF_FFFF && (p & 0x1) == 0;
 
