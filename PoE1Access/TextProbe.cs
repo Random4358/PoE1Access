@@ -408,6 +408,12 @@ internal static class TextProbe
         return result;
     }
 
+    // True for the string "+" alone (32 bytes of a std::wstring), which TryString drops: it has no
+    // letters and no digits.
+    internal static bool IsPlus(byte[] b) =>
+        b != null && b.Length >= 32 && BitConverter.ToInt64(b, 16) == 1 && BitConverter.ToInt64(b, 24) == 7 &&
+        BitConverter.ToUInt16(b, 0) == '+';
+
     // Reads an MSVC std::wstring at offset o of the buffer: [0..16) inline chars or pointer,
     // [16..24) length in chars, [24..32) capacity. Returns clean text or null.
     internal static string TryString(IMemory mem, byte[] b, int o, bool numbersOk = false)
