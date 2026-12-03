@@ -13,8 +13,8 @@ namespace PoE1Access;
 /// The running game, and the Korean client (Kakao Games), which differs from the others: it runs
 /// as PathOfExile_KG.exe, as Kakao's Path of Exile 2 does; it only starts from the Kakao Games
 /// website, which hands it the login token; it keeps its files in one Content.ggpk; and its config
-/// had no "language=" (new install, 3 Dec 2026). Kakao's Path of Exile 2 denies its memory to
-/// programs not run as administrator (Poe2Access, 31 Oct 2026); this one is taken to do the same.
+/// had no "language=" (new install, 3 Dec 2026). It denies its memory to programs not run as
+/// administrator (opening it for reading: error 5, 3 Dec 2026), as Kakao's Path of Exile 2 does.
 /// Taken from the Path of Exile 2 accessibility mod.
 /// </summary>
 public static class GameClient

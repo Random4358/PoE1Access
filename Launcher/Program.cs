@@ -588,9 +588,8 @@ internal static class Program
 
     private static Process FindGame() => GameClient.Find();
 
-    // The Korean client is taken to deny its memory to programs not run as administrator, as its
-    // Path of Exile 2 does (see GameClient), and a game started by a Steam that was itself run as
-    // administrator does.
+    // The Korean client denies its memory to programs not run as administrator (see GameClient),
+    // and so does a game started by a Steam that was itself run as administrator.
     private static bool NeedsAdministrator(Process game) =>
         !Environment.IsPrivilegedProcess && (GameClient.IsKorean(game.ProcessName) || GameClient.ReadDenied(game.Id));
 
