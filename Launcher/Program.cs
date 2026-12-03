@@ -405,12 +405,13 @@ internal static class Program
 
     private static bool CheckDotNet()
     {
-        string pf = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
-        string shared = Path.Combine(pf, "dotnet", "shared", "Microsoft.WindowsDesktop.App");
-        bool ok = Directory.Exists(shared) &&
-                  Directory.GetDirectories(shared).Any(d => Path.GetFileName(d).StartsWith("10."));
-        Log(".NET 10 Desktop Runtime: " + (ok ? "found" : "missing"));
-        if (ok) return true;
+        string root = DotNetRuntime.Find(DotNetRuntime.Roots());
+        Log(".NET 10 Desktop Runtime: " + (root != null ? "found in " + root : "missing"));
+        if (root != null)
+        {
+            DotNetRuntime.Use(root);
+            return true;
+        }
 
         string msg = T("Exile API needs the Microsoft .NET 10 Desktop Runtime, which is not installed. Open the download page now? Choose the Desktop Runtime for Windows x64, install it, then start Path of Exile access again.",
                        "Exile API necesita el Microsoft .NET 10 Desktop Runtime, que no está instalado. ¿Abrir la página de descarga ahora? Elige el Desktop Runtime para Windows x64, instálalo y vuelve a iniciar Path of Exile access.");
