@@ -91,10 +91,10 @@ GETTING STARTED
    It also moves Exile API's own extra plugins (some of which press keys or click for you) into
    app\ExileApi\Plugins\Disabled. You can move any of them back to Plugins\Compiled.
 4. It starts Path of Exile through Steam if it is not running (with the standalone client,
-   start the game first), then Exile API. With the Korean client, and no Steam copy of the
-   game, it asks you to start the game from the Kakao Games website instead. The mod reads that
-   client as administrator, so Windows then asks for permission: choose Yes. The same question
-   comes when Steam itself runs as administrator.
+   start the game first), then Exile API. With the Korean client, and without the
+   game's Steam client, it asks you to start the game from the Kakao Games website instead. The
+   mod reads the Korean client as administrator, so Windows then asks for permission: choose Yes.
+   The same question comes when Steam itself runs as administrator.
 5. The login screen, character selection and character creation are read from the start. Exile
    API itself only starts once a character is in the game; until then the mod reads those
    screens on its own (app\reader). Password boxes are never read aloud or logged.
