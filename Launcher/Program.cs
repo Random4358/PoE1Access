@@ -23,6 +23,8 @@ namespace PoE1AccessLauncher;
 ///  4. Starts Path of Exile through Steam if it is not running, then ExileApi's Loader.exe.
 ///     Set as the game's launch option in Steam ("...\PoE1Access.exe" %command%), it starts
 ///     whenever the game is started from Steam, and starts the game itself (see _gameCommand).
+///     The Korean client (Kakao Games) starts from its website only, so it asks for that.
+///     When the game denies its memory, it starts itself again as administrator.
 ///  5. Closes ExileApi and itself when the game closes.
 ///
 /// Everything it says is spoken (NVDA or the Windows voice) and also shown in a message box
@@ -127,6 +129,7 @@ internal static class Program
             else OfferSteamLaunch(args.Any(a => a.Equals("--steam-setup", StringComparison.OrdinalIgnoreCase)));
 
             if (!StartGame(out Process game)) return 1;
+            if (NeedsAdministrator(game)) return RunAsAdministrator(args, single);
 
             // Read the login and character screens until ExileApi takes over.
             Process reader = StartReader(game);
@@ -583,14 +586,41 @@ internal static class Program
 
     // ---- 4. Game and ExileApi ----
 
-    private static Process FindGame()
+    private static Process FindGame() => GameClient.Find();
+
+    // The Korean client denies its memory to programs not run as administrator (see GameClient),
+    // and so does a game started by a Steam that was itself run as administrator.
+    private static bool NeedsAdministrator(Process game) =>
+        !Environment.IsPrivilegedProcess && (GameClient.IsKorean(game.ProcessName) || GameClient.ReadDenied(game.Id));
+
+    // Starts this launcher again as administrator and stays until that one ends, so Steam still
+    // knows the game runs. This one keeps the mutex open: one made by an administrator could not be
+    // opened by a launcher started later without those rights.
+    private static int RunAsAdministrator(string[] args, Mutex single)
     {
-        return Process.GetProcesses().FirstOrDefault(p =>
+        Log("The game's memory needs an administrator: starting again as one");
+        Say(T("The game can only be read as administrator. Choose Yes in the window Windows shows.",
+              "El juego solo se puede leer como administrador. Elige Sí en la ventana que muestra Windows."));
+        var psi = new ProcessStartInfo(Environment.ProcessPath!) { UseShellExecute = true, Verb = "runas", WorkingDirectory = Root };
+        foreach (string a in args) psi.ArgumentList.Add(a);
+        psi.ArgumentList.Add("--no-update");
+        psi.ArgumentList.Add("--updated");   // it waits for the mutex
+        single.ReleaseMutex();
+        try
         {
-            string n = p.ProcessName;
-            return n.StartsWith("PathOfExile", StringComparison.OrdinalIgnoreCase) &&
-                   !n.StartsWith("PathOfExile2", StringComparison.OrdinalIgnoreCase);
-        });
+            using Process admin = Process.Start(psi);
+            admin.WaitForExit();
+            return admin.ExitCode;
+        }
+        catch (System.ComponentModel.Win32Exception ex)
+        {
+            Log("Not started as administrator: " + ex.Message);
+            string msg = T("Path of Exile access was not started as administrator, so it cannot read the game. Start it again and choose Yes.",
+                           "Path of Exile access no se inició como administrador, así que no puede leer el juego. Inícialo otra vez y elige Sí.");
+            Say(msg);
+            Box(msg, "Path of Exile access", MB_ICONWARNING);
+            return 1;
+        }
     }
 
     private static bool StartGame(out Process game)
@@ -603,6 +633,14 @@ internal static class Program
             // Started by Steam: start the game as Steam asked.
             Say(T("Starting Path of Exile.", "Iniciando Path of Exile."));
             StartGameCommand();
+        }
+        else if (GameClient.StartsKorean())
+        {
+            // The website hands the game its login token.
+            Log("Korean client: waiting for it to be started from the Kakao Games website");
+            string ask = T("Start Path of Exile from the Kakao Games website, then press OK.", "Inicia Path of Exile desde el sitio web de Kakao Games y luego pulsa Aceptar.");
+            Say(ask);
+            Box(ask, "Path of Exile access", MB_ICONINFO);
         }
         else
         {
@@ -678,14 +716,15 @@ internal static class Program
         catch { return false; }
     }
 
-    // Asked once, with Steam installed and the launch option not used yet; "PoE1Access.exe
+    // Asked once, with Steam installed, the launch option not used yet and the game not the
+    // Korean client's, which Steam does not start; "PoE1Access.exe
     // --steam-setup" asks again.
     private static void OfferSteamLaunch(bool again)
     {
         try
         {
             File.WriteAllText(SteamLaunchFile, SteamLaunchOption + Environment.NewLine);
-            if (!again && (File.Exists(SteamLaunchAskedFile) || File.Exists(SteamLaunchSetFile) || !SteamInstalled())) return;
+            if (!again && (File.Exists(SteamLaunchAskedFile) || File.Exists(SteamLaunchSetFile) || !SteamInstalled() || GameClient.StartsKorean())) return;
             File.WriteAllText(SteamLaunchAskedFile, DateTime.Now.ToString());
             string msg = T("Path of Exile access can start by itself whenever you start Path of Exile from Steam. Copy Steam's launch option to the clipboard now? Then, in your Steam library, open Path of Exile's Properties, and on the General page paste it into Launch Options. It is also kept in app, steam-launch-option.txt. This is asked only once; start PoE1Access.exe with --steam-setup to be asked again.",
                            "Path of Exile access puede iniciarse solo cada vez que inicias Path of Exile desde Steam. ¿Copiar ahora la opción de lanzamiento de Steam al portapapeles? Después, en tu biblioteca de Steam, abre las Propiedades de Path of Exile y, en la página General, pégala en Opciones de lanzamiento. También se guarda en app, steam-launch-option.txt. Solo se pregunta una vez; inicia PoE1Access.exe con --steam-setup para que se pregunte otra vez.");
