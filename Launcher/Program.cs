@@ -559,6 +559,7 @@ internal static class Program
         // A source copy would be compiled and loaded a second time.
         string source = Path.Combine(plugins, "Source", "PoE1Access");
         if (Directory.Exists(source)) Directory.Delete(source, true);
+        SkipCompiler(Path.Combine(plugins, "Source"));
 
         // Once: put ExileApi's other bundled plugins aside (many press keys or click for you).
         string marker = Path.Combine(AppDir, "other-plugins-disabled.txt");
@@ -580,6 +581,19 @@ internal static class Program
             Log("Moved " + moved + " other plugins to Plugins\\Disabled");
         }
         Log("Plugin installed into " + target);
+    }
+
+    // Exile API's Loader looks for the .NET 10 SDK, to compile plugins that come as source, and
+    // stops at "Missing compiler dependencies" without it (with only the 11 SDK too, 3 Dec 2026).
+    // This mod's plugin is ready-built, so with no source plugins the Loader is told not to look,
+    // by the file its own "Don't ask again" button makes.
+    private static void SkipCompiler(string source)
+    {
+        string file = Path.Combine(ExileApiDir, "disable_plugin_compilation.txt");
+        if (File.Exists(file) || Directory.Exists(source) && Directory.EnumerateDirectories(source).Any()) return;
+        File.WriteAllText(file, "Made by Path of Exile access, whose plugin is ready-built. Delete this file to have Exile API " +
+                                "compile plugins you put in Plugins\\Source (it needs the .NET 10 SDK).");
+        Log("Exile API's plugin compiler is off: no source plugins");
     }
 
     // ---- 4. Game and ExileApi ----

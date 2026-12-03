@@ -243,7 +243,8 @@ and PlayStation controllers (DualSense, DualSense Edge, DualShock 4) are read.
 
 The launcher looks for the runtime in the folder `DOTNET_ROOT` names, the registered one and
 Program Files, and has Exile API and its own helpers use the one that has version 10
-(`Launcher/DotNetRuntime.cs`).
+(`Launcher/DotNetRuntime.cs`). The .NET SDK is not needed: with no source plugins, it turns Exile
+API's plugin compiler off (`disable_plugin_compilation.txt` in Exile API's folder).
 
 ## Building
 

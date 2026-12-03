@@ -79,6 +79,9 @@ WHAT YOU NEED
   download page: https://dotnet.microsoft.com/download/dotnet/10.0
   It is found in Program Files, where the installer registered it, or where DOTNET_ROOT points
   (Scoop and other package managers set it), whichever has version 10.
+  The .NET SDK is not needed: with no plugins in app\ExileApi\Plugins\Source, the mod turns Exile
+  API's plugin compiler off (app\ExileApi\disable_plugin_compilation.txt). To compile plugins of
+  your own, delete that file once they are in Plugins\Source.
 - The Microsoft Visual C++ Redistributable (most computers have it).
 - A screen reader. NVDA, JAWS and others work, with braille displays too; without one, the
   Windows voice is used.
