@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
+using ExileCore.Shared.Enums;
 using static PoE1Access.Loc;
 
 namespace PoE1Access;
@@ -33,6 +34,16 @@ internal sealed partial class Navigator
         if (_areaArrivedHash != _areaHash) { _areaArrivedHash = _areaHash; _areaArrivedMs = now; return; }
         if (_areaArrivedMs < 0 || now - _areaArrivedMs < 2500) return;   // after the arrival speech
         _areaArrivedMs = -1;
+        // Which exits the game has sent on arriving, and how far: whether it sends every exit of
+        // the area at once, so a known exit is always listed in a new layout (checked 5 Dec 2026).
+        Try(() =>
+        {
+            var exits = Entities().Where(e => Try(() => e.Type, EntityType.Error) == EntityType.AreaTransition)
+                .Select(e => NameOf(e, _ => null) + " " + (Try(() => e.GridPosNum, Vector2.Zero) - p).Length().ToString("0") + " cells" +
+                             (_knownPlaces.Contains(AreaKey(), "exit", NameOf(e, _ => null)) ? " (known)" : "")).ToList();
+            PluginLog.Write("Exits sent on arriving in " + AreaKey() + " (area " + _gridW + "x" + _gridH + "): " + (exits.Count > 0 ? string.Join(", ", exits) : "none"));
+            return true;
+        }, false);
         string id = Try(() => _gc.IngameState.Data.CurrentArea?.Id, "") ?? "";
         if (id.Length == 0 || !_areasDescribed.Add(id)) return;
         string text = DescribeArea();
