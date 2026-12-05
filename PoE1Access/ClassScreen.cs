@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using static PoE1Access.Loc;
@@ -37,7 +37,7 @@ public partial class PoE1AccessCore
         if (now < _nextOutlinePollMs) return;
         _nextOutlinePollMs = now + 100;
         // Only while the screen asks for a class (not once one is picked and named).
-        if (_preGameState != "CreateCharacterState" || _classScreenLine.Length == 0) { _outlinedClass = -2; _classNoteSaid = false; return; }
+        if (_preGameState != "CreateCharacterState" || _classScreenLine.Length == 0) { _outlinedClass = -2; return; }
 
         int outlined = OutlinedClass();
         if (outlined == _outlinedClass) return;
@@ -47,17 +47,11 @@ public partial class PoE1AccessCore
         if (first || outlined < 0) return;
         string name = ClassName(outlined);
         PluginLog.Write("Class outlined: " + outlined + " " + name);
+        // Only what the game shows: the class's name. The mod's own descriptions of how each class
+        // plays were taken out (2 Dec 2026): the mod gives no more than a sighted player sees.
         Say(name, true);
-        // How it plays (ClassDescriptions.cs), after the name; moving on cuts it.
-        if (Settings.ClassDescriptions.Value)
-        {
-            string how = ClassDescription(outlined);
-            if (how.Length > 0 && !_classNoteSaid) { how += AnyClassNote; _classNoteSaid = true; }
-            if (how.Length > 0) Say(how, false);
-        }
     }
 
-    private bool _classNoteSaid;
 
     /// <summary>The class number of the outlined Exile, or -1.</summary>
     private int OutlinedClass()

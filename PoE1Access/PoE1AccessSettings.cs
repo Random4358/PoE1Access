@@ -46,8 +46,6 @@ public class PoE1AccessSettings : ISettings
     public ToggleNode AtlasFinder { get; set; } = new ToggleNode(true);
     // The way through the areas to your quest, once a character has finished the campaign (QuestRoute.cs).
     public ToggleNode QuestRoute { get; set; } = new ToggleNode(true);
-    // How each class plays, after its name on the class screen (ClassDescriptions.cs).
-    public ToggleNode ClassDescriptions { get; set; } = new ToggleNode(true);
     // "Log in button, 2 of 5" for a selected button (ButtonPlace.cs).
     public ToggleNode SayButtons { get; set; } = new ToggleNode(true);
     // On levelling up, the followed build's next passive (BuildFollow.cs).

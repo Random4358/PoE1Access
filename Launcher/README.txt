@@ -322,13 +322,6 @@ CRAFTING YOUR OWN BUILD (needs Path of Building Community installed)
   default, or a level you choose; the bosses' own resistances, armour and evasion come on top).
 Each answer takes a few seconds. Nothing is allocated, equipped or socketed for you.
 
-CLASS DESCRIPTIONS
-
-On the class screen of character creation, each class's name is followed by how it plays: its
-attributes, the weapon and skill it starts with, its side of the passive tree, and how that
-suits the mod's sounds. Moving to the next class cuts it. "Describe how each class plays on the
-class screen" in the Speech submenu turns this off.
-
 SPEECH PRIORITY
 
 "Speech priority" in the mod menu sets, for each kind of news the mod says by itself, whether it
