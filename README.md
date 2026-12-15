@@ -71,7 +71,8 @@ game's own words, read from the game's data in the client's language, and names 
 way the game does. It also speaks its own phrases in the game's language: English and Spanish
 are written in the code, and Brazilian Portuguese, French, German, Russian, Thai, Japanese,
 Korean and Traditional Chinese come from the tables in `PoE1Access/lang/`. The language is the
-one set in the game's options (it takes effect when the game and the mod start again).
+one set in the game's options (it takes effect when the game and the mod start again); with the
+Korean client, Korean when they name none.
 
 To add or fix a translation, edit `PoE1Access/lang/<code>.json` ({ "English phrase": "translation" },
 keeping placeholders such as `{0}`), then run `py tools/localization/phrases.py check`, which
@@ -86,6 +87,14 @@ Set Path of Exile's launch option in Steam (Properties, General, Launch Options)
 from Steam: Steam runs the launcher, which starts the game from Steam's command and everything
 else as usual. The launcher offers to copy that line to the clipboard the first time it runs
 (`PoE1Access.exe --steam-setup` offers it again), and keeps it in `app\steam-launch-option.txt`.
+
+## The Korean client (Kakao Games)
+
+It runs as `PathOfExile_KG.exe`, as Kakao's Path of Exile 2 does; `PoE1Access/GameClient.cs` tells
+them apart by their folders. It only starts from the Kakao Games website, so the launcher asks for
+that when the Korean client is installed and Steam does not have the game. The launcher starts
+itself again as administrator for it, and for any game whose memory Windows denies it (one Windows
+prompt). Its sound banks are inside `Content.ggpk`, read by `PoE1Access/GgpkFolder.cs`.
 
 ## Tutorial
 

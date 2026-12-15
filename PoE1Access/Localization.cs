@@ -10,6 +10,7 @@ namespace PoE1Access;
 /// The language of the mod's own words. It follows the game's text language, the "language="
 /// entry under [LANGUAGE] in production_Config.ini ("en", "es", "pt", "fr", "de", "ru", "th",
 /// "ja", "ko", "zh-TW"), read when the mod starts (the game needs a restart to change it).
+/// The Korean client's config may have no such entry; the game is in Korean then.
 ///
 /// Every spoken phrase is written as T("English", "Spanish"): English and Spanish are in the
 /// code; the other languages are tables in lang\&lt;code&gt;.json (embedded in the DLL), keyed by
@@ -64,8 +65,11 @@ public static class Loc
         return Languages.FirstOrDefault(l => l.Equals(stem, StringComparison.OrdinalIgnoreCase));
     }
 
-    /// <summary>The "language=" entry under [LANGUAGE] in the game's config, or null.</summary>
-    public static string ReadGameLanguage()
+    /// <summary>The language in the game's config, else Korean with the Korean client, else null.</summary>
+    public static string ReadGameLanguage() => ReadConfigLanguage() ?? (GameClient.KoreanInUse() ? "ko" : null);
+
+    // The "language=" entry under [LANGUAGE] in the game's config, or null.
+    private static string ReadConfigLanguage()
     {
         string docs = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
         if (string.IsNullOrEmpty(docs)) docs = Path.Combine(Environment.GetEnvironmentVariable("USERPROFILE") ?? "", "Documents");

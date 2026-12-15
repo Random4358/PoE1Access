@@ -10,7 +10,8 @@ namespace PoE1Access;
 
 /// <summary>
 /// The game's own sounds, played from your installed game: Path of Exile keeps them in FMOD
-/// banks beside the game (FMOD\Desktop\*.bank) and ships the FMOD Studio library that plays
+/// banks beside the game (FMOD\Desktop\*.bank; the Korean client has them inside its
+/// Content.ggpk, see GgpkFolder) and ships the FMOD Studio library that plays
 /// them (fmod.dll, fmodstudio.dll). Nothing of the game's is copied or shipped with the mod: the
 /// banks are opened where the game keeps them, with the game's own library, when the mod starts.
 /// Used for the loot sounds (the game's drop sound for each kind of item, ItemDrops.bank, and
@@ -37,6 +38,7 @@ internal sealed class GameSounds : IDisposable
     private delegate int CreateFn(out IntPtr system, uint headerVersion);
     private delegate int InitFn(IntPtr system, int maxChannels, uint studioFlags, uint flags, IntPtr extra);
     private delegate int LoadBankFn(IntPtr system, [MarshalAs(UnmanagedType.LPUTF8Str)] string file, uint flags, out IntPtr bank);
+    private delegate int LoadBankMemoryFn(IntPtr system, byte[] bank, int length, int mode, uint flags, out IntPtr loaded);
     private delegate int GetEventFn(IntPtr system, [MarshalAs(UnmanagedType.LPUTF8Str)] string path, out IntPtr description);
     private delegate int CreateInstanceFn(IntPtr description, out IntPtr instance);
     private delegate int Set3DFn(IntPtr instance, ref Attributes3D attributes);
@@ -48,7 +50,7 @@ internal sealed class GameSounds : IDisposable
     private delegate int DescFn(IntPtr description);
     private SetPropertyFn _setProperty; private DescCountFn _instanceCount; private DescFn _releaseAll;
 
-    private CreateFn _create; private InitFn _init; private LoadBankFn _loadBank; private GetEventFn _getEvent;
+    private CreateFn _create; private InitFn _init; private LoadBankFn _loadBank; private LoadBankMemoryFn _loadBankMemory; private GetEventFn _getEvent;
     private CreateInstanceFn _createInstance; private Set3DFn _set3D; private SetFloatFn _setVolume, _setPitch;
     private InstanceFn _start, _release; private SystemFn _update, _releaseSystem;
 
@@ -72,7 +74,10 @@ internal sealed class GameSounds : IDisposable
             string game = GameFolder();
             if (game == null) { Error = "game folder not found"; return; }
             string desktop = Path.Combine(game, "FMOD", "Desktop");
-            if (!File.Exists(Path.Combine(game, "fmodstudio.dll")) || !Directory.Exists(desktop)) { Error = "no FMOD in " + game; return; }
+            bool loose = Directory.Exists(desktop);
+            string ggpk = Path.Combine(game, "Content.ggpk");
+            if (!File.Exists(Path.Combine(game, "fmodstudio.dll")) || !loose && !File.Exists(ggpk)) { Error = "no FMOD in " + game; return; }
+            using GgpkFolder packed = loose ? null : new GgpkFolder(ggpk, "FMOD", "Desktop");
             IntPtr core = NativeLibrary.Load(Path.Combine(game, "fmod.dll"));
             T C<T>(string name) where T : Delegate => Marshal.GetDelegateForFunctionPointer<T>(NativeLibrary.GetExport(core, name));
             _createSound = C<CreateSoundFn>("FMOD_System_CreateSound");
@@ -88,6 +93,7 @@ internal sealed class GameSounds : IDisposable
             _create = F<CreateFn>("FMOD_Studio_System_Create");
             _init = F<InitFn>("FMOD_Studio_System_Initialize");
             _loadBank = F<LoadBankFn>("FMOD_Studio_System_LoadBankFile");
+            if (packed != null) _loadBankMemory = F<LoadBankMemoryFn>("FMOD_Studio_System_LoadBankMemory");
             _getEvent = F<GetEventFn>("FMOD_Studio_System_GetEvent");
             _createInstance = F<CreateInstanceFn>("FMOD_Studio_EventDescription_CreateInstance");
             _set3D = F<Set3DFn>("FMOD_Studio_EventInstance_Set3DAttributes");
@@ -109,34 +115,34 @@ internal sealed class GameSounds : IDisposable
             if (r != 0) { Error = "FMOD initialise " + r; return; }
             foreach (string bank in Banks)
             {
-                r = _loadBank(_system, Path.Combine(desktop, bank), 0, out _);
+                r = LoadBank(packed, desktop, bank);
                 if (r != 0) { Error = "bank " + bank + ": " + r; return; }
             }
             Available = true;
             // The sounds the settings can choose for menus and the guide (SoundChoices): each bank
             // only if it loads.
             foreach (string bank in SoundChoices.Banks)
-                if (_loadBank(_system, Path.Combine(desktop, bank), 0, out _) != 0) MissingBanks += bank + " ";
+                if (LoadBank(packed, desktop, bank) != 0) MissingBanks += bank + " ";
             if (_getCore(_system, out _core) != 0) _core = IntPtr.Zero;
         }
         catch (Exception ex) { Error = ex.GetType().Name + ": " + ex.Message; }
     }
 
+    // Loads a bank from the game's folder, or out of its Content.ggpk (FMOD keeps its own copy);
+    // FMOD's result, 0 when it is loaded.
+    private int LoadBank(GgpkFolder packed, string desktop, string bank)
+    {
+        if (packed == null) return _loadBank(_system, Path.Combine(desktop, bank), 0, out _);
+        byte[] bytes = packed.Read(bank);
+        if (bytes == null) return 18;   // FMOD_ERR_FILE_NOTFOUND
+        return _loadBankMemory(_system, bytes, bytes.Length, 0, 0, out _);
+    }
+
     // The folder of the running game (its executable's folder).
     private static string GameFolder()
     {
-        foreach (var p in Process.GetProcesses())
-        {
-            try
-            {
-                if (!p.ProcessName.StartsWith("PathOfExile", StringComparison.OrdinalIgnoreCase) ||
-                    p.ProcessName.StartsWith("PathOfExile2", StringComparison.OrdinalIgnoreCase)) continue;
-                string exe = p.MainModule?.FileName;
-                if (!string.IsNullOrEmpty(exe)) return Path.GetDirectoryName(exe);
-            }
-            catch { }
-        }
-        return null;
+        Process game = GameClient.Find();
+        return game == null ? null : Path.GetDirectoryName(GameClient.ImagePath(game.Id));
     }
 
     /// <summary>Plays one of the game's events ("event:/Sound Effects/ItemSounds/orb.ogg") from
