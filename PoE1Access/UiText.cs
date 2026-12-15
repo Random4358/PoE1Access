@@ -202,6 +202,13 @@ internal static class UiText
         }
         return t;
     }
+    /// <summary>The element shows "+" alone, as between two buttons pressed together; Text reads it as "".</summary>
+    public static bool IsPlus(IMemory mem, Element e)
+    {
+        try { return mem != null && e != null && e.Address != 0 && TextProbe.IsPlus(mem.ReadBytes(e.Address + TextOffset, 32)); }
+        catch { return false; }
+    }
+
     public static string Name(IMemory mem, Element e) => Read(mem, e, NameOffset);
     public static string Title(IMemory mem, Element e) => Read(mem, e, TitleOffset);
 

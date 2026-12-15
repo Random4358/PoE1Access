@@ -241,7 +241,7 @@ public partial class PoE1AccessCore
                 // confirmation: the label part names A, then a "+" part, then a picture part with
                 // Y in its second picture, +0x230). Every button after the "+" is added, and the
                 // line says they go together ("A and Y together: Delete Character").
-                int plus = shown.FindIndex(pt => CleanText(UiText.Text(mem, pt)) == "+");
+                int plus = shown.FindIndex(pt => UiText.IsPlus(mem, pt));
                 bool combo = plus >= 0;
                 if (combo)
                     foreach (Element part in shown.Skip(plus + 1))
