@@ -101,6 +101,9 @@ public partial class PoE1AccessCore
     [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);
     [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] private static extern int GetWindowText(IntPtr hWnd, System.Text.StringBuilder text, int count);
 
+    // The line with every run of digits as "#": "2h 50m 22s" and "2h 50m 21s" look the same.
+    private static string DigitsHidden(string t) => System.Text.RegularExpressions.Regex.Replace(t, @"\d+", "#");
+
     private void PollScreenMessages(long now)
     {
         if (now < _nextScreenTextsMs) return;
@@ -196,7 +199,11 @@ public partial class PoE1AccessCore
         // A question (a confirmation) only while a dialog is open, which the prompts show with
         // a way to cancel; one left behind in the screen is not said.
         bool dialog = deleting || _legendNow.Any(e => e.EndsWith("Cancel", StringComparison.OrdinalIgnoreCase));
-        var fresh = texts.Where(t => !_screenTexts.Contains(t) && (dialog && !deleting || !t.Contains('?'))).ToList();
+        // A line that only changed its numbers is a counter ticking, not a new message: the
+        // login screen's "Time remaining: 2h 50m 22s" (seen 30 Nov 2026) changes every second,
+        // and saying each one cut off the menu being read.
+        var before = new HashSet<string>(_screenTexts.Select(DigitsHidden), StringComparer.Ordinal);
+        var fresh = texts.Where(t => !_screenTexts.Contains(t) && !before.Contains(DigitsHidden(t)) && (dialog && !deleting || !t.Contains('?'))).ToList();
         _screenTexts = texts;
         foreach (string t in fresh)
         {
