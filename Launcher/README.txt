@@ -405,6 +405,12 @@ own, played from your installed game (nothing is copied or shipped):
   or behind, and faster as you get closer.
 Both are under Sounds in the mod's settings; moving through the choices plays each one.
 
+THE GAME'S OWN HELP TEXTS
+With a controller the game does not show its settings' explanations, so the mod reads them from
+the game's own data: a setting with an explanation says it after its name and value, and tap L3
+reads it again. The game's tutorials and tips are read whenever they appear on screen, wherever
+the game draws them. Both in the game's own words and language. Not tested in the game yet.
+
 TOOLTIPS IN MENUS
 
 A selected button is said with the word button and its place among the buttons beside it:

@@ -464,6 +464,7 @@ public partial class PoE1AccessCore : BaseSettingsPlugin<PoE1AccessSettings>
             Guard("menu sounds", () => PollMenuSounds(now, uiBusy));
             Guard("cursor", () => PollCursor(now, uiBusy));
             Guard("game texts", () => DumpGameTexts(now));
+            Guard("game help", () => LoadGameHelp(now));
             _fromInput = false;
             Guard("inventory moves", () => PollInventoryMoves(now));
             Guard("sell offer", () => PollSellOffer(now));
@@ -1866,6 +1867,8 @@ public partial class PoE1AccessCore : BaseSettingsPlugin<PoE1AccessSettings>
                     (_openPanels == null || _openPanels.Count == 0) && _newTextLogged.Add(x.Text) && _newTextLogged.Count < 300 &&
                     (_chatLines == null || !_chatLines.Contains(x.Text)))
                     PluginLog.Write("New text: [" + p + "] " + x.Text);
+                // One of the game's tutorials or tips, wherever it is drawn (GameHelp.cs).
+                if (Try(() => SayIfGameHelp(x.Text, now), false)) continue;
                 if (!p.StartsWith("root/") || p.Count(c => c == '/') != 4 || x.Text.Split(' ').Length < 3) continue;
                 if (!(x.Text.EndsWith(".") || x.Text.EndsWith("!") || x.Text.EndsWith("?"))) continue;   // a sentence, not a label
                 if (_gameMessageSaid.TryGetValue(x.Text, out long at) && now - at < 3000) continue;
@@ -2006,6 +2009,15 @@ public partial class PoE1AccessCore : BaseSettingsPlugin<PoE1AccessSettings>
         // Its tooltip, if one appears (not for a screen's first selection, which comes with the
         // whole screen).
         if (kind != "Initial focus") TooltipAnchor(addr, lead.Length > 0 ? lead + " " + text : text);
+        // A setting's explanation from the game's data (GameHelp.cs): the game shows none with a controller.
+        string settingHelp = text.Length > 0 ? Try(() => HelpForSetting(e, text), "") : "";
+        if (settingHelp.Length > 0)
+        {
+            PluginLog.Write("Setting explained: " + settingHelp);
+            Say(settingHelp, false);
+            _menuTipLines = new List<string> { settingHelp };
+            _menuTipIndex = 0;
+        }
     }
 
     private string _lastFocusText = "";
