@@ -463,6 +463,7 @@ public partial class PoE1AccessCore : BaseSettingsPlugin<PoE1AccessSettings>
             HandleNavigationInput(now, uiBusy);
             Guard("menu sounds", () => PollMenuSounds(now, uiBusy));
             Guard("cursor", () => PollCursor(now, uiBusy));
+            Guard("game texts", () => DumpGameTexts(now));
             _fromInput = false;
             Guard("inventory moves", () => PollInventoryMoves(now));
             Guard("sell offer", () => PollSellOffer(now));
