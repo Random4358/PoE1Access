@@ -2068,7 +2068,7 @@ public partial class PoE1AccessCore : BaseSettingsPlugin<PoE1AccessSettings>
 
     private void CheckValueChange()
     {
-        if (_focusRow == null || _focusRow.Address == 0) { Try(() => { FollowFocusedDropdown(); return true; }, false); return; }
+        if (_focusRow == null || _focusRow.Address == 0) { Guard("dropdown", FollowFocusedDropdown); return; }
         string value = ControlValue(_focusRow, out string kind);
         if (value == _focusValue) return;
         _focusValue = value;
@@ -2082,7 +2082,7 @@ public partial class PoE1AccessCore : BaseSettingsPlugin<PoE1AccessSettings>
     // server list said nothing). Read as the market's filters are (DropdownValue, Trade.cs).
     private long _ddFor;
     private Element _dd;
-    private string _ddValue = "";
+    private string _ddValue = "", _ddRaw = "";
 
     private void FollowFocusedDropdown()
     {
@@ -2098,6 +2098,11 @@ public partial class PoE1AccessCore : BaseSettingsPlugin<PoE1AccessSettings>
             return;
         }
         if (_dd == null) return;
+        // Research (17 Dec 2026): the server list said nothing while moved through; its raw state.
+        string raw = Try(() => { var b = TextProbe.ReadUpTo(Mem, _dd.Address, 0x1000); return b == null ? "unreadable" :
+            "open=" + BitConverter.ToInt32(b, UiText.DropdownOpenOffset) + " chosen=" + BitConverter.ToInt32(b, UiText.DropdownIndexOffset) +
+            " highlighted=" + BitConverter.ToInt32(b, UiText.DropdownHighlightOffset); }, "error");
+        if (raw != _ddRaw) { _ddRaw = raw; PluginLog.Write("Dropdown state: " + raw); }
         string v = Try(() => DropdownValue(_dd), "");
         if (v.Length == 0 || v == _ddValue) return;
         _ddValue = v;
