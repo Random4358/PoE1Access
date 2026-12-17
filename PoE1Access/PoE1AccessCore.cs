@@ -2068,13 +2068,42 @@ public partial class PoE1AccessCore : BaseSettingsPlugin<PoE1AccessSettings>
 
     private void CheckValueChange()
     {
-        if (_focusRow == null || _focusRow.Address == 0) return;
+        if (_focusRow == null || _focusRow.Address == 0) { Try(() => { FollowFocusedDropdown(); return true; }, false); return; }
         string value = ControlValue(_focusRow, out string kind);
         if (value == _focusValue) return;
         _focusValue = value;
         if (value.Length == 0) return;
         PluginLog.Write("Value: " + value + " control=" + kind);
         Say(value, true);
+    }
+
+    // A dropdown selected outside a settings row (the login screen's server, its language):
+    // the highlighted choice as its list is moved through, and the choice made (17 Dec 2026: the
+    // server list said nothing). Read as the market's filters are (DropdownValue, Trade.cs).
+    private long _ddFor;
+    private Element _dd;
+    private string _ddValue = "";
+
+    private void FollowFocusedDropdown()
+    {
+        Element e = _lastFocusElement;
+        if (e == null || e.Address == 0) { _ddFor = 0; _dd = null; return; }
+        if (e.Address != _ddFor)
+        {
+            _ddFor = e.Address;
+            _dd = FindDropdown(e, 2);
+            if (_dd == null && UiText.Name(Mem, e).IndexOf("combobox", StringComparison.OrdinalIgnoreCase) >= 0) _dd = e;
+            _ddValue = _dd != null ? Try(() => DropdownValue(_dd), "") : "";
+            if (_dd != null) PluginLog.Write("Dropdown followed: " + UiText.Name(Mem, e) + " = " + _ddValue);
+            return;
+        }
+        if (_dd == null) return;
+        string v = Try(() => DropdownValue(_dd), "");
+        if (v.Length == 0 || v == _ddValue) return;
+        _ddValue = v;
+        PluginLog.Write("Dropdown: " + v);
+        MenuMoved();
+        Say(v, true);
     }
 
     // "Foreground FPS Cap, Enabled": the row's label, then the text inside its control.
