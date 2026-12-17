@@ -252,7 +252,21 @@ public partial class PoE1AccessCore
                 // confirmation: the label part names A, then a "+" part, then a picture part with
                 // Y in its second picture, +0x230). Every button after the "+" is added, and the
                 // line says they go together ("A and Y together: Delete Character").
-                int plus = shown.FindIndex(pt => UiText.IsPlus(mem, pt));
+                // The "+" may sit in a child of its part (found 17 Dec 2026 on the league screen's
+                // "Toggle Ruthless": left bumper + R3, read as R3 alone).
+                bool PlusIn(Element pt) => UiText.IsPlus(mem, pt) ||
+                    (Try<IList<Element>>(() => pt.Children, null) ?? new List<Element>()).Take(6).Any(k => UiText.IsPlus(mem, k) ||
+                        (Try<IList<Element>>(() => k.Children, null) ?? new List<Element>()).Take(6).Any(g => UiText.IsPlus(mem, g)));
+                int plus = shown.FindIndex(PlusIn);
+                // Else a part with no button picture between pictured parts is the "+" (the same entry).
+                if (plus < 0)
+                {
+                    int li = shown.IndexOf(labelPart);
+                    for (int i = Math.Max(1, li + 1); i < shown.Count - 1 && plus < 0; i++)
+                        if (IconBox(shown[i], 0x230, 0x280, 0x510, 0x560).Length == 0 &&
+                            shown.Skip(i + 1).Any(pt => IconBox(pt, 0x230, 0x280, 0x510, 0x560).Length > 0))
+                            plus = i;
+                }
                 bool combo = plus >= 0;
                 if (combo)
                     foreach (Element part in shown.Skip(plus + 1))
