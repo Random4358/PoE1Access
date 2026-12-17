@@ -1503,6 +1503,7 @@ public partial class PoE1AccessCore : BaseSettingsPlugin<PoE1AccessSettings>
         // The screen's button prompts (character creation, selection, login): said as they change.
         Guard("button legend", () => PollButtonLegend(now, true));
         Guard("screen messages", () => PollScreenMessages(now));
+        Guard("pre-game L3", () => PreGameTooltipKeys(now));
     }
 
     // Pre-game screens carry their instructions in an element named "title_frame" ("Creation.
@@ -1855,6 +1856,9 @@ public partial class PoE1AccessCore : BaseSettingsPlugin<PoE1AccessSettings>
         {
             var texts = fresh.Select(k => (Key: k, Text: CleanText(UiText.Text(mem, elements[k].E)))).Where(x => x.Text.Length > 0).ToList();
             var freshFocus = fresh.Where(k => state[k].Flag && elements[k].Path.Count(c => c == '/') > 1).ToList();
+            // A window of text with nothing to select, before the game (InfoWindow.cs).
+            var infoRead = Try(() => ReadInfoWindow(texts.Select(x => (x.Key, x.Text)).ToList(), elements, prev), new HashSet<long>());
+            if (infoRead.Count > 0) texts = texts.Where(x => !infoRead.Contains(x.Key)).ToList();
             // A message of the game (not enough currency, an item in hand): a sentence that
             // appears as its own element four levels down ("root/1/65/5/0", found 21 Nov 2026),
             // not deep inside a panel, the chat or a tooltip.
