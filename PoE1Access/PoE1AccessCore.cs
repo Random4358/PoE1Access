@@ -1849,6 +1849,7 @@ public partial class PoE1AccessCore : BaseSettingsPlugin<PoE1AccessSettings>
         // focused. Not right after a panel opened or closed, whose new elements are its own.
         var fresh = state.Keys.Where(k => !prev.ContainsKey(k)).ToList();
         Guard("tooltips", () => CatchTooltip(now, state, elements, fresh));
+        Guard("changed text", () => SayChangedText(elements, now));   // character creation (ChangedText.cs)
         Guard("prices", () => CatchPrice(now, elements));
         if (fresh.Count > 0 && fresh.Count <= 400 && now - _panelsChangedMs > 600)
         {
