@@ -462,6 +462,7 @@ public partial class PoE1AccessCore : BaseSettingsPlugin<PoE1AccessSettings>
             }
             HandleNavigationInput(now, uiBusy);
             Guard("menu sounds", () => PollMenuSounds(now, uiBusy));
+            Guard("cursor", () => PollCursor(now, uiBusy));
             _fromInput = false;
             Guard("inventory moves", () => PollInventoryMoves(now));
             Guard("sell offer", () => PollSellOffer(now));
@@ -1930,6 +1931,8 @@ public partial class PoE1AccessCore : BaseSettingsPlugin<PoE1AccessSettings>
         if (flagOn.Count >= 1 && flagOn.Count <= 2)
         {
             long addr = flagOn[flagOn.Count - 1];
+            // Said already through the game's own cursor (GameCursor.cs).
+            if (CursorJustSaid(addr)) { _lastFocusAddr = addr; return; }
             if (addr != _lastFocusAddr) AnnounceFocus(addr, elements[addr].E, elements[addr].Path, "Focus");
             return;
         }
