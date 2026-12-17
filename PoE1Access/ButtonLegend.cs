@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
@@ -35,8 +35,12 @@ public partial class PoE1AccessCore
         // Info" on the login screen, "R Navigate Skills" in skill binding, "L Switch League" and
         // "R1 Toggle Solo Self-Found" on the league screen, "L Switch Waypoint" and "R Browse
         // Primary Areas" on the world map.
-        ["184,120"] = "Left bumper",
-        ["0,159"] = "Right bumper",
+        // Corrected 17 Dec 2026, tried on the league screen: the right bumper toggles Solo
+        // Self-Found (the "R1" of the note above) and the left bumper toggles Hardcore on Standard
+        // ("L1", the login screen's Current League Info). "0,159" was called the right bumper too;
+        // it is left unnamed until checked, rather than said wrongly.
+        ["123,120"] = "Left bumper",
+        ["184,120"] = "Right bumper",
         ["123,c0"] = "Left stick",
         ["61,f9"] = "Right stick",
         // "Close" in the character windows, which the View button (Share on PlayStation) opens
