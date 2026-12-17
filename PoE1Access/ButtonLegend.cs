@@ -50,6 +50,7 @@ public partial class PoE1AccessCore
 
     private List<Element> _legends = new List<Element>();
     private readonly HashSet<string> _unnamedPictures = new HashSet<string>();
+    private readonly HashSet<string> _legendPicturesLogged = new HashSet<string>();
     private long _legendRoot;
     private long _nextLegendSearchMs, _nextLegendPollMs, _legendFullSearchMs;
     private string _legendSig = "", _actionMenuSig = "";
@@ -241,6 +242,12 @@ public partial class PoE1AccessCore
                     if (box.Length > 0 && LegendButtons.TryGetValue(box, out string b)) buttons.Add(ButtonWord(b));
                     else if (box.Length > 0 && _unnamedPictures.Add(box)) PluginLog.Write("Legend picture not named: " + box + " (" + label + ")");
                 }
+                // Research (17 Dec 2026): every picture copy of each entry, once per label, to find
+                // a button the label part's leftover copy names wrongly (the league screen's
+                // "R3: Toggle Ruthless", which R3 does not do).
+                if (_legendPicturesLogged.Add(label))
+                    PluginLog.Write("Legend pictures: " + label + " -> " + string.Join(", ", shown.Select((pt, i) =>
+                        (pt == labelPart ? "label" : "part" + i) + " 230=" + IconBox(pt, 0x230, 0x280) + " 510=" + IconBox(pt, 0x510, 0x560))));
                 // A combination: "[A] + [Y] Delete Character" (found 27 Nov 2026 on the delete
                 // confirmation: the label part names A, then a "+" part, then a picture part with
                 // Y in its second picture, +0x230). Every button after the "+" is added, and the
