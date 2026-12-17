@@ -17,6 +17,7 @@ public partial class PoE1AccessCore
 {
     private Dictionary<long, string> _shownTexts;
     private Dictionary<long, byte> _tickBoxes;
+    private long _toggleSaidMs = -100000;
 
     // The league screen's toggles are tick boxes (found 17 Dec 2026): each banner has a row of
     // them, each holding one text ("Toggle Hardcore", "Toggle Solo Self-Found", "Toggle Ruthless"),
@@ -47,6 +48,7 @@ public partial class PoE1AccessCore
             if (!prev.TryGetValue(kv.Key, out byte was) || was == kv.Value) continue;
             string say = kv.Value == 1 ? T($"{labels[kv.Key]}, on", $"{labels[kv.Key]}, activado") : T($"{labels[kv.Key]}, off", $"{labels[kv.Key]}, desactivado");
             PluginLog.Write("Tick box: [" + elements[kv.Key].Path + "] " + say);
+            _toggleSaidMs = _clock.ElapsedMilliseconds;
             Say(say, true);
         }
     }

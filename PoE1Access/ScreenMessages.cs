@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using ExileCore.PoEMemory;
@@ -213,7 +213,10 @@ public partial class PoE1AccessCore
             // Nor what was just said some other way (a class's story, a focused line).
             if (_lastSpoken.Length > 0 && (_lastSpoken.Contains(t) || t.Contains(_lastSpoken))) continue;
             PluginLog.Write("Screen message: " + t);
-            Say(t, true);
+            // Just after a tick box was said, the message waits its turn: the league screen's
+            // "Toggle Ruthless" includes R3, which also opens League Information, whose long text
+            // cut off "Ruthless, on" (17 Dec 2026).
+            Say(t, now - _toggleSaidMs > 1500);
         }
     }
 }
