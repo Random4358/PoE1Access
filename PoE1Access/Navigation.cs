@@ -1599,6 +1599,16 @@ internal sealed partial class Navigator
             case EntityType.QuestObject:
             case EntityType.CraftUnlock:
                 return Cat.Objects;
+            case EntityType.MiscellaneousObjects:
+                // A town's Noticeboard and Event Noticeboard (found by the area census, 18 Dec
+                // 2026): objects you can click, with a name the game shows. Decorations and
+                // markers are not targetable or are named "Empty".
+                try
+                {
+                    string n = e.RenderName ?? "";
+                    return e.IsTargetable && n.Trim().Length > 0 && !n.Equals("Empty", StringComparison.OrdinalIgnoreCase) ? Cat.Objects : Cat.None;
+                }
+                catch { return Cat.None; }
             case EntityType.IngameIcon:
                 // League objects the game marks on the minimap: the Covens league's cauldrons and
                 // the Wickerman (internally "Augury"), and other leagues' encounters.
