@@ -876,6 +876,7 @@
  "With the tree open, the D-pad is the finder: up and down choose a list, such as keystones or notables, and left and right go through it, fewest points first. The one named becomes your target, and each passive you move to says which way it lies.": "เมื่อเปิดแผนผัง D-pad คือตัวค้นหา: ขึ้นและลงเลือกรายการ เช่นคีย์สโตนหรือโนเทเบิล และซ้ายขวาไล่ดู เรียงจุดที่ใช้แต้มน้อยที่สุดก่อน จุดที่ถูกบอกชื่อจะกลายเป็นเป้าหมายของคุณ และทุกพาสซีฟที่คุณเคลื่อนไปจะบอกว่าอยู่ทางไหน",
  "With the tree open, the D-pad is the mod's finder. Up and down choose a list: Position, Keystones, Notables, Jewel sockets, and Next to your nodes, the ones you can take now.": "เมื่อเปิดแผนผัง D-pad คือตัวค้นหาของม็อด ขึ้นและลงเลือกรายการ: ตำแหน่ง คีย์สโตน โนเทเบิล ช่องจิวเวล และถัดจากโหนดของคุณ คือจุดที่รับได้ตอนนี้",
  "You are wearing this. Triple tap another item to compare it with this one.": "คุณสวมใส่อยู่แล้ว แตะ L3 สามครั้งที่ไอเทมอื่นเพื่อเปรียบเทียบกับชิ้นนี้",
+ "You died": "คุณตายแล้ว",
  "You have finished the campaign. From now on, on every character, Quest route says the way through the areas to your quest, as the world map shows it.": "คุณจบแคมเปญแล้ว จากนี้ ในทุกตัวละคร เส้นทางเควสต์จะบอกทางผ่านพื้นที่ต่าง ๆ ไปยังเควสต์ของคุณ ตามที่แผนที่โลกแสดง",
  "You have {0} already.": "คุณมี {0} อยู่แล้ว",
  "You have {0}. Guide off": "คุณมี {0} ปิดตัวนำทางแล้ว",

@@ -443,6 +443,7 @@ public partial class PoE1AccessCore : BaseSettingsPlugin<PoE1AccessSettings>
             NoteSlow("escape", t0); t0 = _clock.ElapsedMilliseconds;
             if (Settings.AnnouncePanels.Value) PollPanels(now);
             NoteSlow("panels", t0); t0 = _clock.ElapsedMilliseconds;
+            Guard("death screen", () => PollDeathScreen(now));   // DeathScreen.cs
             Guard("trade", () => PollTrade(now));
             Guard("market", () => PollMarketFocus(now));
             if (Settings.ReadFocus.Value) PollFocus(now);

@@ -219,7 +219,9 @@ In game (controller, L3 = left stick click / keyboard):
 - Hold L3 + right stick up or down / Page Up, Page Down: scanner category (among them Other
   players, each with their name and level) (Quest lists only what
   the game itself marks with a quest icon on the minimap; it is skipped when there is none;
-  "Where you died" holds the spot of your last death in the area you are in, to guide you back;
+  "Where you died" holds the spot of your last death in the area you are in, to guide you back
+  (when you die, the death screen is read as the game shows it: "You have died!" and its
+  resurrect buttons; not tested in the game yet);
   exits and quest things are listed (exits heard too) once you have seen where they stand, and
   exits stay listed while you are in their area, however far you go; once you have seen one in an
   area, on any character, it is listed there from then on on every character (kept in

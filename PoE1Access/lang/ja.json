@@ -876,6 +876,7 @@
  "With the tree open, the D-pad is the finder: up and down choose a list, such as keystones or notables, and left and right go through it, fewest points first. The one named becomes your target, and each passive you move to says which way it lies.": "ツリーを開いている間、十字キーは検索になります。上下でキーストーンやノータブルなどの一覧を選び、左右で必要ポイントが少ない順に巡ります。読み上げられたものがターゲットになり、移動先のパッシブごとに、その方向が伝えられます。",
  "With the tree open, the D-pad is the mod's finder. Up and down choose a list: Position, Keystones, Notables, Jewel sockets, and Next to your nodes, the ones you can take now.": "ツリーを開いている間、十字キーはModの検索になります。上下で一覧を選びます。位置、キーストーン、ノータブル、ジュエルソケット、そして今取得できる、あなたのノードの隣です。",
  "You are wearing this. Triple tap another item to compare it with this one.": "これを装備しています。別のアイテムでL3を3回押すと、これと比較します。",
+ "You died": "死亡しました",
  "You have finished the campaign. From now on, on every character, Quest route says the way through the areas to your quest, as the world map shows it.": "キャンペーンを終えました。今後はどのキャラクターでも、クエストの経路が、ワールドマップに表示されるとおり、クエストまでのエリアの道順を伝えます。",
  "You have {0} already.": "{0}はすでに取得しています。",
  "You have {0}. Guide off": "{0}を持っています。ガイドをオフにしました",

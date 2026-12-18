@@ -876,6 +876,7 @@
  "With the tree open, the D-pad is the finder: up and down choose a list, such as keystones or notables, and left and right go through it, fewest points first. The one named becomes your target, and each passive you move to says which way it lies.": "트리를 연 상태에서 방향키는 찾기 기능입니다. 위아래로 키스톤이나 노터블 같은 목록을 고르고, 좌우로 포인트가 적게 드는 것부터 넘깁니다. 이름이 불린 것이 목표가 되며, 이동하는 패시브마다 어느 쪽에 있는지 알려 줍니다.",
  "With the tree open, the D-pad is the mod's finder. Up and down choose a list: Position, Keystones, Notables, Jewel sockets, and Next to your nodes, the ones you can take now.": "트리를 연 상태에서 방향키는 모드의 찾기 기능입니다. 위아래로 목록을 고릅니다. 위치, 키스톤, 노터블, 주얼 홈, 그리고 내 노드 옆, 곧 지금 선택할 수 있는 것들입니다.",
  "You are wearing this. Triple tap another item to compare it with this one.": "착용 중인 아이템입니다. 다른 아이템에서 L3를 세 번 누르면 이 아이템과 비교합니다.",
+ "You died": "사망했습니다",
  "You have finished the campaign. From now on, on every character, Quest route says the way through the areas to your quest, as the world map shows it.": "캠페인을 마쳤습니다. 이제부터 모든 캐릭터에서 퀘스트 경로가 월드 맵에 표시되는 대로 퀘스트까지 지나갈 지역들을 알려 줍니다.",
  "You have {0} already.": "이미 {0}을(를) 가지고 있습니다.",
  "You have {0}. Guide off": "{0} 보유. 안내 꺼짐",
