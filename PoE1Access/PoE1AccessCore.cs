@@ -2083,6 +2083,7 @@ public partial class PoE1AccessCore : BaseSettingsPlugin<PoE1AccessSettings>
     private long _ddFor;
     private Element _dd;
     private string _ddValue = "", _ddRaw = "";
+    private bool _ddOpen;
 
     private void FollowFocusedDropdown()
     {
@@ -2091,6 +2092,7 @@ public partial class PoE1AccessCore : BaseSettingsPlugin<PoE1AccessSettings>
         if (e.Address != _ddFor)
         {
             _ddFor = e.Address;
+            _ddOpen = false;
             _dd = FindDropdown(e, 2);
             if (_dd == null && UiText.Name(Mem, e).IndexOf("combobox", StringComparison.OrdinalIgnoreCase) >= 0) _dd = e;
             _ddValue = _dd != null ? Try(() => DropdownValue(_dd), "") : "";
@@ -2104,7 +2106,12 @@ public partial class PoE1AccessCore : BaseSettingsPlugin<PoE1AccessSettings>
             " highlighted=" + BitConverter.ToInt32(b, UiText.DropdownHighlightOffset); }, "error");
         if (raw != _ddRaw) { _ddRaw = raw; PluginLog.Write("Dropdown state: " + raw); }
         string v = Try(() => DropdownValue(_dd), "");
-        if (v.Length == 0 || v == _ddValue) return;
+        // The list just opened: where it starts is said at once, though it is the choice already
+        // made (asked for 18 Dec 2026: nothing was said until the first move).
+        bool open = raw.StartsWith("open=1", StringComparison.Ordinal);
+        bool opened = open && !_ddOpen;
+        _ddOpen = open;
+        if (v.Length == 0 || (v == _ddValue && !opened)) return;
         _ddValue = v;
         PluginLog.Write("Dropdown: " + v);
         MenuMoved();
