@@ -11,42 +11,67 @@ namespace PoE1Access;
 // ("Navigate Skills", "Select Skill", "Back", "Use Skill" in skill binding mode). Each entry is a
 // button picture and a label. The pictures are boxes cut from one sheet of controller icons
 // (Gamepad/XboxOne/1.dds|left,top,right,bottom), matched to buttons by the game's own
-// picture names (see LegendButtons). Boxes not named yet are read by their label only.
+// picture names (see GlyphSheets). A box the game's list lacks is read by its label only.
 //
 // Also skill binding mode (R3 in play, as the game does it on controller): its start and end
 // are said, and the details box of the selected skill is read when it changes.
 public partial class PoE1AccessCore
 {
-    // Boxes on the controller icon sheet, by the game's own picture names (found 20 Nov 2026 in
-    // UI elements that hold both a name such as "Controller/Button4" and its box; the game's
-    // button table names A "Button4", B "Button3", X "Button1", Y "Button2"). Boxes not named
-    // there are read by their label only, rather than with a guessed button.
-    private static readonly Dictionary<string, string> LegendButtons = new Dictionary<string, string>
+    // The controller pictures, from the game's own image list (read from its memory on 18 Dec
+    // 2026: every picture's name, its sheet and its box, e.g. "XboxOne/1.dds" at c2,39 is
+    // "Button4"). The pictures are boxes cut from a sheet per controller family (XboxOne,
+    // DualSense, DUALSHOCK4, SteamDeck) and screen size (4K), and the same box is a different
+    // button on each: on a PlayStation sheet 123,120 is Share and 184,120 the left shoulder, on
+    // the Xbox sheet the left and right bumpers. The names are the game's ("Button4" is A or
+    // Cross); GlyphWord says them for the family. This replaced a table of boxes matched by
+    // hand, which held every Xbox button right but one (0,0, the flask strip, called View).
+    private static readonly Dictionary<string, string> GlyphSheets = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
     {
-        ["c2,39"] = "A",
-        ["61,39"] = "B",
-        ["14e,0"] = "X",
-        ["0,39"] = "Y",
-        ["c2,99"] = "D-pad up",
-        ["184,c0"] = "L3",
-        ["c2,f9"] = "R3",
-        ["0,f9"] = "Start",
-        // Checked 20 Nov 2026 against the prompts on screen (PS5 pictures): "L1 Current League
-        // Info" on the login screen, "R Navigate Skills" in skill binding, "L Switch League" and
-        // "R1 Toggle Solo Self-Found" on the league screen, "L Switch Waypoint" and "R Browse
-        // Primary Areas" on the world map.
-        // Corrected 17 Dec 2026, tried on the league screen: the right bumper toggles Solo
-        // Self-Found (the "R1" of the note above) and the left bumper toggles Hardcore on Standard
-        // ("L1", the login screen's Current League Info). "0,159" was called the right bumper too;
-        // it is left unnamed until checked, rather than said wrongly.
-        ["123,120"] = "Left bumper",
-        ["184,120"] = "Right bumper",
-        ["123,c0"] = "Left stick",
-        ["61,f9"] = "Right stick",
-        // "Close" in the character windows, which the View button (Share on PlayStation) opens
-        // and closes; its picture is the sheet's first box.
-        ["0,0"] = "View button",
+        ["DUALSHOCK4/1.dds"] = "14e,0=Button1 0,39=Button2 61,39=Button3 c2,39=Button4 123,60=DPad 184,60=DPadDown 0,99=DPadLeft 61,99=DPadRight c2,99=DPadUp 123,c0=LeftStick 184,c0=LeftStickButton 0,f9=MenuButton 61,f9=RightStick c2,f9=RightStickButton 123,120=ShareButton 184,120=ShoulderButtonLeft 0,159=ShoulderButtonRight 61,159=TriggerHoverLeft c2,159=TriggerHoverRight 123,180=TriggerLeft 184,180=TriggerRight",
+        ["DUALSHOCK4/4K/1.dds"] = "0,4a=Button1 80,4a=Button2 100,4a=Button3 180,4a=Button4 0,c9=DPad 80,c9=DPadDown 100,c9=DPadLeft 180,c9=DPadRight 0,148=DPadUp 80,148=LeftStick 100,148=LeftStickButton 180,148=MenuButton",
+        ["DUALSHOCK4/4K/2.dds"] = "0,0=RightStick 80,0=RIghtStickButton 100,0=ShareButton 180,0=ShoulderLeft 0,7f=ShoulderRight 80,7f=TriggerHoverLeft 100,7f=TriggerHoverRight 180,7f=TriggerLeft 0,fe=TriggerRight 80,fe=ViewButton",
+        ["DUALSHOCK4/ViewButton.dds"] = "0,0=ViewButton",
+        ["DualSense/1.dds"] = "14e,0=Button1 0,39=Button2 61,39=Button3 c2,39=Button4 123,60=DPad 184,60=DPadDown 0,99=DPadLeft 61,99=DPadRight c2,99=DPadUp 123,c0=LeftStick 184,c0=LeftStickButton 0,f9=MenuButton 61,f9=RightStick c2,f9=RightStickButton 123,120=ShareButton 184,120=ShoulderButtonLeft 0,159=ShoulderButtonRight 61,159=TriggerHoverLeft c2,159=TriggerHoverRight 123,180=TriggerLeft 184,180=TriggerRight",
+        ["DualSense/4K/1.dds"] = "0,4a=Button1 80,4a=Button2 100,4a=Button3 180,4a=Button4 0,c9=DPad 80,c9=DPadDown 100,c9=DPadLeft 180,c9=DPadRight 0,148=DPadUp 80,148=LeftStick 100,148=LeftStickButton 180,148=MenuButton",
+        ["DualSense/4K/2.dds"] = "0,0=RightStick 80,0=RIghtStickButton 100,0=ShareButton 180,0=ShoulderLeft 0,7f=ShoulderRight 80,7f=TriggerHoverLeft 100,7f=TriggerHoverRight 180,7f=TriggerLeft 0,fe=TriggerRight 80,fe=ViewButton",
+        ["DualSense/ViewButton.dds"] = "0,0=ViewButton",
+        ["SteamDeck/1.dds"] = "14e,0=BackButtonLeft1 0,39=BackButtonLeft2 61,39=BackButtonRight1 c2,39=BackButtonRight2 123,60=Button1 184,60=Button2 0,99=Button3 61,99=Button4 c2,99=DPad 123,c0=DPadDown 184,c0=DPadLeft 0,f9=DPadRight 61,f9=DPadUp c2,f9=LeftStick 123,120=LeftStickButton 184,120=MenuButton 0,159=RightStick 61,159=RightStickButton c2,159=ShoulderButtonLeft 123,180=ShoulderButtonRight 184,180=TrackPad",
+        ["SteamDeck/2.dds"] = "0,0=TriggerHoverLeft 61,0=TriggerHoverRight c2,0=TriggerLeft 123,0=TriggerRight 184,0=ViewButton",
+        ["SteamDeck/4K/1.dds"] = "0,4a=BackButtonLeft1 80,4a=BackButtonLeft2 100,4a=BackButtonRight1 180,4a=BackButtonRight2 0,c9=Button1 80,c9=Button2 100,c9=Button3 180,c9=Button4 0,148=DPad 80,148=DPadDown 100,148=DPadLeft 180,148=DPadRight",
+        ["SteamDeck/4K/2.dds"] = "0,0=DPadUp 80,0=LeftStick 100,0=LeftStickButton 180,0=MenuButton 0,7f=RightStick 80,7f=RIghtStickButton 100,7f=ShoulderLeft 180,7f=ShoulderRight 0,fe=TrackPad 80,fe=TriggerHoverLeft 100,fe=TriggerHoverRight 180,fe=TriggerLeft 0,17d=TriggerRight 80,17d=ViewButton",
+        ["XboxOne/1.dds"] = "14e,0=Button1 0,39=Button2 61,39=Button3 c2,39=Button4 123,60=DPad 184,60=DPadDown 0,99=DPadLeft 61,99=DPadRight c2,99=DPadUp 123,c0=LeftStick 184,c0=LeftStickButton 0,f9=MenuButton 61,f9=RightStick c2,f9=RightStickButton 123,120=ShoulderButtonLeft 184,120=ShoulderButtonRight 0,159=TriggerHoverLeft 61,159=TriggerHoverRight c2,159=TriggerLeft 123,180=TriggerRight 184,180=ViewButton",
+        ["XboxOne/4K/1.dds"] = "0,4a=Button1 80,4a=Button2 100,4a=Button3 180,4a=Button4 0,c9=DPad 80,c9=DPadDown 100,c9=DPadLeft 180,c9=DPadRight 0,148=DPadUp 80,148=LeftStick 100,148=LeftStickButton 180,148=MenuButton",
+        ["XboxOne/4K/2.dds"] = "0,0=RightStick 80,0=RightStickButton 100,0=ShoulderButtonLeft 180,0=ShoulderButtonRight 0,7f=TriggerHoverLeft 80,7f=TriggerHoverRight 100,7f=TriggerLeft 180,7f=TriggerRight 0,fe=ViewButton",
     };
+
+    private static Dictionary<string, string> _glyphs;
+
+    /// <summary>The game's name of the picture "XboxOne/1.dds|c2,39" ("Button4"), or null.</summary>
+    private static string GlyphOf(string key)
+    {
+        if (_glyphs == null)
+        {
+            var d = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var kv in GlyphSheets)
+                foreach (string pair in kv.Value.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+                {
+                    int eq = pair.IndexOf('=');
+                    d[kv.Key + "|" + pair.Substring(0, eq)] = pair.Substring(eq + 1);
+                }
+            _glyphs = d;
+        }
+        return _glyphs.TryGetValue(key, out string g) ? g : null;
+    }
+
+    /// <summary>The spoken button of a picture key ("XboxOne/1.dds|c2,39" -> "A"), or null when
+    /// the game's list does not have it.</summary>
+    private static string ButtonOf(string key)
+    {
+        string glyph = GlyphOf(key);
+        if (glyph == null) return null;
+        string family = key.Split('/')[0];
+        return GlyphWord(glyph, family);
+    }
 
     private List<Element> _legends = new List<Element>();
     private readonly HashSet<string> _unnamedPictures = new HashSet<string>();
@@ -239,7 +264,7 @@ public partial class PoE1AccessCore
                 {
                     if (part == null || (part != labelPart && buttons.Count > 0)) continue;
                     string box = part == labelPart ? IconBox(part, 0x230, 0x280) : IconBox(part, 0x510, 0x560);
-                    if (box.Length > 0 && LegendButtons.TryGetValue(box, out string b)) buttons.Add(ButtonWord(b));
+                    if (box.Length > 0 && ButtonOf(box) is string b) buttons.Add(b);
                     else if (box.Length > 0 && _unnamedPictures.Add(box)) PluginLog.Write("Legend picture not named: " + box + " (" + label + ")");
                 }
                 // Research (17 Dec 2026): every picture copy of each entry, once per label, to find
@@ -272,7 +297,7 @@ public partial class PoE1AccessCore
                     foreach (Element part in shown.Skip(plus + 1))
                     {
                         string box = IconBox(part, 0x230, 0x280, 0x510, 0x560);
-                        if (box.Length > 0 && LegendButtons.TryGetValue(box, out string b)) buttons.Add(ButtonWord(b));
+                        if (box.Length > 0 && ButtonOf(box) is string b) buttons.Add(b);
                         else if (box.Length > 0 && _unnamedPictures.Add(box)) PluginLog.Write("Legend picture not named: " + box + " (" + label + ", after +)");
                     }
                 buttons = buttons.Where(x => x.Length > 0).Distinct().ToList();
@@ -365,7 +390,7 @@ public partial class PoE1AccessCore
         foreach (Element k in kids) CollectTextAll(k, depth - 1, into);
     }
 
-    // "0,39" for a picture cut from the controller icon sheet at 0,39 (its top-left corner).
+    // "XboxOne/1.dds|0,39" for a picture cut from that controller sheet at 0,39 (its top-left corner).
     private string IconBox(Element e) => IconBox(e, 0x510, 0x560, 0x230, 0x280);
 
     private string IconBox(Element e, params int[] offsets)
@@ -383,7 +408,8 @@ public partial class PoE1AccessCore
                 int bar = name.IndexOf('|');
                 if (bar < 0 || name.IndexOf("Gamepad", StringComparison.OrdinalIgnoreCase) < 0) continue;
                 var nums = name.Substring(bar + 1).Split(',', '|');
-                if (nums.Length >= 2) return nums[0] + "," + nums[1];
+                int gp = name.IndexOf("Gamepad/", StringComparison.OrdinalIgnoreCase);
+                if (nums.Length >= 2 && gp >= 0) return name.Substring(gp + 8, bar - gp - 8) + "|" + nums[0] + "," + nums[1];
             }
             catch { }
         }
@@ -531,24 +557,47 @@ public partial class PoE1AccessCore
     private static string SlotButton(string slot) => slot switch
     {
         "skillA" => "A", "skillB" => "B", "skillX" => "X", "skillY" => "Y",
-        "skillDpadU" => ButtonWord("D-pad up"), "skillDpadR" => ButtonWord("D-pad right"), "skillDpadD" => ButtonWord("D-pad down"), "skillDpadL" => ButtonWord("D-pad left"),
+        "skillDpadU" => GlyphWord("DPadUp", ""), "skillDpadR" => GlyphWord("DPadRight", ""), "skillDpadD" => GlyphWord("DPadDown", ""), "skillDpadL" => GlyphWord("DPadLeft", ""),
         _ => slot,
     };
 
-    // A button's spoken name: LegendButtons holds the English names, said in the mod's language here.
-    private static string ButtonWord(string english) => english switch
+    // A button's spoken name, from the game's picture name, for the controller family: Xbox
+    // names on an Xbox pad and the Steam Deck, PlayStation names on a DualSense or DUALSHOCK 4
+    // (as Poe2Access names the same pictures).
+    private static string GlyphWord(string glyph, string family)
     {
-        "D-pad up" => T("D-pad up", "Cruceta arriba"),
-        "D-pad down" => T("D-pad down", "Cruceta abajo"),
-        "D-pad left" => T("D-pad left", "Cruceta izquierda"),
-        "D-pad right" => T("D-pad right", "Cruceta derecha"),
-        "Left bumper" => T("Left bumper", "LB"),
-        "Right bumper" => T("Right bumper", "RB"),
-        "Left stick" => T("Left stick", "Stick izquierdo"),
-        "Right stick" => T("Right stick", "Stick derecho"),
-        "View button" => T("View button", "Botón View"),
-        _ => english,   // A, B, X, Y, L3, R3, Start
-    };
+        bool ps = family.Equals("DualSense", StringComparison.OrdinalIgnoreCase) || family.Equals("DUALSHOCK4", StringComparison.OrdinalIgnoreCase);
+        bool deck = family.Equals("SteamDeck", StringComparison.OrdinalIgnoreCase);
+        switch (glyph.ToLowerInvariant())
+        {
+            case "button4": return ps ? T("Cross", "Equis") : "A";
+            case "button3": return ps ? T("Circle", "Círculo") : "B";
+            case "button1": return ps ? T("Square", "Cuadrado") : "X";
+            case "button2": return ps ? T("Triangle", "Triángulo") : "Y";
+            case "shoulderbuttonleft": case "shoulderleft": return ps || deck ? "L1" : T("Left bumper", "LB");
+            case "shoulderbuttonright": case "shoulderright": return ps || deck ? "R1" : T("Right bumper", "RB");
+            case "triggerleft": case "triggerhoverleft": return ps || deck ? "L2" : T("Left trigger", "Gatillo izquierdo");
+            case "triggerright": case "triggerhoverright": return ps || deck ? "R2" : T("Right trigger", "Gatillo derecho");
+            case "leftstickbutton": return "L3";
+            case "rightstickbutton": return "R3";
+            case "leftstick": return T("Left stick", "Stick izquierdo");
+            case "rightstick": return T("Right stick", "Stick derecho");
+            case "dpad": return T("D-pad", "Cruceta");
+            case "dpadup": return T("D-pad up", "Cruceta arriba");
+            case "dpaddown": return T("D-pad down", "Cruceta abajo");
+            case "dpadleft": return T("D-pad left", "Cruceta izquierda");
+            case "dpadright": return T("D-pad right", "Cruceta derecha");
+            case "menubutton": return ps ? T("Options button", "Botón Options") : "Start";
+            case "viewbutton": return T("View button", "Botón View");
+            case "sharebutton": return family.Equals("DualSense", StringComparison.OrdinalIgnoreCase) ? T("Create button", "Botón Crear") : T("Share button", "Botón Share");
+            case "trackpad": return T("Trackpad", "Trackpad");
+            case "backbuttonleft1": return "L4";
+            case "backbuttonleft2": return "L5";
+            case "backbuttonright1": return "R4";
+            case "backbuttonright2": return "R5";
+            default: return glyph;
+        }
+    }
 
     // The skill on a slot, named from its icon: the skill on your bar with that icon, or the
     // icon's own file name in words.
