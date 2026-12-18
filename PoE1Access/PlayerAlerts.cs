@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using ExileCore.PoEMemory.Components;
@@ -83,7 +83,9 @@ public partial class PoE1AccessCore
         _ => T($"{count} endurance charges", $"{count} cargas de aguante"),
     };
 
-    private HashSet<string> _states = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+    private HashSet<string> _states = new HashSet<string>(StringComparer.OrdinalIgnoreCase);   // states said to be on
+    private readonly Dictionary<string, long> _stateOffSinceMs = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+    private const int StateEndSettleMs = 1500;
     private readonly HashSet<string> _groundNamed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
     private readonly int[] _charges = { -1, -1, -1 };
     private long _nextAlertsMs, _nextGroundCueMs;
@@ -125,14 +127,31 @@ public partial class PoE1AccessCore
                 if (spoken == null || !now2.Add(spoken)) continue;
                 if (!_states.Contains(spoken) && !newArea) said.Add(spoken);
             }
-            var ended = _states.Where(s => !now2.Contains(s)).ToList();
+            // A state is said to end once it has stayed off for StateEndSettleMs: in a fight a
+            // shock wears off and comes back every couple of seconds, which was said as
+            // "Shocked", "No longer shocked", "Shocked"... (13 times within 3 s in the logs).
+            // One that comes back within that time was never over, so neither its end nor its
+            // return is said.
+            foreach (string s in _stateOffSinceMs.Keys.ToList())
+                if (now2.Contains(s)) _stateOffSinceMs.Remove(s);
+            var ended = new List<string>();
+            foreach (string s in _states.Where(s => !now2.Contains(s)).ToList())
+            {
+                if (newArea) { _states.Remove(s); continue; }
+                if (!_stateOffSinceMs.TryGetValue(s, out long off)) { _stateOffSinceMs[s] = now; continue; }
+                if (now - off < StateEndSettleMs) continue;
+                ended.Add(s);
+                _states.Remove(s);
+                _stateOffSinceMs.Remove(s);
+            }
+            if (newArea) _stateOffSinceMs.Clear();
             if (said.Count > 0)
             {
                 _audio?.Play("ailment", Synth.Ailment, vol);
                 SayNews(News.StatusBegins, string.Join(". ", said.Select(AilmentSaid)), true);
             }
             if (ended.Count > 0) SayNews(News.StatusEnds, string.Join(". ", ended.Select(AilmentEnded)), true);
-            _states = now2;
+            foreach (string s in now2) _states.Add(s);
         }
 
         // Harmful ground: a repeating cue while you stand in it, its name the first time.
