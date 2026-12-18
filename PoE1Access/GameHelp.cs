@@ -34,8 +34,19 @@ public partial class PoE1AccessCore
         return s;
     }
 
-    /// <summary>Reads the help texts from the game's data once its tables are loaded; false until then.</summary>
+    private readonly object _helpLock = new object();
+
+    /// <summary>Reads the help texts from the game's data once its tables are loaded; false until then.
+    /// Loaded on a background task at start (GameFilesWarmup.cs); the main loop never waits for it.</summary>
     private bool LoadGameHelp(long now)
+    {
+        if (_helpForLabel != null) return true;
+        if (!System.Threading.Monitor.TryEnter(_helpLock)) return false;
+        try { return LoadGameHelpLocked(now); }
+        finally { System.Threading.Monitor.Exit(_helpLock); }
+    }
+
+    private bool LoadGameHelpLocked(long now)
     {
         if (_helpForLabel != null) return true;
         if (_helpTries >= 10 || now < _nextHelpTryMs) return false;
@@ -88,8 +99,8 @@ public partial class PoE1AccessCore
                 known.Add(NormHelp(kv.Value));
         foreach (var t in Try(TipsTexts, new List<string>())) known.Add(NormHelp(t));
 
-        _helpForLabel = help;
         _knownHelp = known.Where(k => k.Length >= 15).Distinct().ToList();
+        _helpForLabel = help;   // last: it says the help is loaded
         PluginLog.Write("Game help from " + key + ": " + help.Count + " settings explained, " + _knownHelp.Count + " tutorial and tip texts" +
                         (help.Count > 0 ? "; e.g. \"" + help.First().Key + "\" -> \"" + help.First().Value + "\"" : ""));
         return true;

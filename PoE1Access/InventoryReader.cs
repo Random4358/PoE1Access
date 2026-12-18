@@ -117,7 +117,7 @@ public partial class PoE1AccessCore
     /// <summary>"helmet", "two-handed sword", or "" when unknown or the name already says it.</summary>
     private string ItemKindWord(Entity item, string name)
     {
-        string cls = Try(() => GameController.Files.BaseItemTypes.Translate(item.Path)?.ClassName, "") ?? "";
+        string cls = Try(() => _itemTypesReady ? GameController.Files.BaseItemTypes.Translate(item.Path)?.ClassName : "", "") ?? "";
         if (!ItemKinds.TryGetValue(cls, out var k)) return "";
         string word = T(k.En, k.Es);
         // "Iron Ring, ring" or "Small Life Flask, life flask" say nothing new; "Rusted Sword" does
@@ -257,7 +257,7 @@ public partial class PoE1AccessCore
         Entity item = Try(() => ground.GetComponent<ExileCore.PoEMemory.Components.WorldItem>()?.ItemEntity, null);
         if (item == null || item.Address == 0) return null;
         string path = Try(() => item.Path, "") ?? "";
-        string cls = Try(() => GameController.Files.BaseItemTypes.Translate(path)?.ClassName, "") ?? "";
+        string cls = Try(() => _itemTypesReady ? GameController.Files.BaseItemTypes.Translate(path)?.ClassName : "", "") ?? "";
         string ev = GameSounds.DropEvent(cls, path);
         // Each item's sound, once (it is worked out once per item), to find what an unexpected
         // drop sound belongs to (28 Nov 2026: a ring's sound on killing enemies, no ring listed).
@@ -271,7 +271,7 @@ public partial class PoE1AccessCore
         Entity item = Try(() => ground.GetComponent<ExileCore.PoEMemory.Components.WorldItem>()?.ItemEntity, null);
         if (item == null || item.Address == 0) return null;
         string path = Try(() => item.Path, "") ?? "";
-        string cls = Try(() => GameController.Files.BaseItemTypes.Translate(path)?.ClassName, "") ?? "";
+        string cls = Try(() => _itemTypesReady ? GameController.Files.BaseItemTypes.Translate(path)?.ClassName : "", "") ?? "";
         ModsComp mods = GetComp<ModsComp>(item);
         ItemRarity rarity = mods != null ? Try(() => mods.ItemRarity, ItemRarity.Normal) : ItemRarity.Normal;
 

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using ExileCore.PoEMemory.MemoryObjects;
@@ -124,7 +124,7 @@ public partial class PoE1AccessCore
                     new[] { "/Flasks/", "/Rings/", "/Amulets/", "/Belts/", "/Quivers/" }.Any(k => path.IndexOf(k, StringComparison.OrdinalIgnoreCase) >= 0);
         if (!gear) return lines;
         var req = new List<string>();
-        int baseLevel = Try(() => GameController.Files.BaseItemTypes.Translate(item.Path)?.DropLevel ?? 0, 0);
+        int baseLevel = Try(() => _itemTypesReady ? GameController.Files.BaseItemTypes.Translate(item.Path)?.DropLevel ?? 0 : 0, 0);
         int level = Math.Max(baseLevel, (int)Math.Floor(highestModLevel * 0.8));
         if (level > 1) req.Add(T($"level {level}", $"nivel {level}"));
         var attrs = GetComp<ReqComp>(item);

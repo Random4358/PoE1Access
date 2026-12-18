@@ -406,6 +406,7 @@ public partial class PoE1AccessCore : BaseSettingsPlugin<PoE1AccessSettings>
             {
                 _loggedFirstTick = true;
                 PluginLog.Write("First tick.");
+                StartGameFilesWarmup();   // item types and modifier names, off the main loop (GameFilesWarmup.cs)
             }
 
             bool foreground = GameController.Window.IsForeground();
@@ -463,8 +464,9 @@ public partial class PoE1AccessCore : BaseSettingsPlugin<PoE1AccessSettings>
             HandleNavigationInput(now, uiBusy);
             Guard("menu sounds", () => PollMenuSounds(now, uiBusy));
             Guard("cursor", () => PollCursor(now, uiBusy));
-            Guard("game texts", () => DumpGameTexts(now));
-            Guard("game help", () => LoadGameHelp(now));
+            // Read from the game's tables in the background (1 to 2 s at start, GameFilesWarmup.cs).
+            InBackground("game texts", () => DumpGameTexts(now));
+            InBackground("game help", () => LoadGameHelp(now));
             _fromInput = false;
             Guard("inventory moves", () => PollInventoryMoves(now));
             Guard("sell offer", () => PollSellOffer(now));
@@ -483,7 +485,8 @@ public partial class PoE1AccessCore : BaseSettingsPlugin<PoE1AccessSettings>
             Guard("quest route", () => PollQuestRoute(now, uiBusy));
             Guard("build", PollBuild);
             // The game's names for monster modifiers, once (Navigation.MonsterMods).
-            if (Navigator.MonsterModNames == null && now - _modNamesTriedMs > 30000)
+            // Loaded in the background at start; tried here again only if that failed.
+            if (Navigator.MonsterModNames == null && _warmupDone && now - _modNamesTriedMs > 30000)
             {
                 _modNamesTriedMs = now;
                 var names = Try(() => GameController.Files.Mods.records.ToDictionary(kv => kv.Key, kv => CleanText(kv.Value?.UserFriendlyName ?? "")), null);

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
@@ -153,7 +153,7 @@ public partial class PoE1AccessCore
         if (baseModel == null) { Say(T("Enter the game with your character first.", "Entra antes en el juego con tu personaje."), true); return; }
         var (place, _, _, _) = Locate(item);
         if (place == ItemPlace.Equipped) { Say(T("You are wearing this. Triple tap another item to compare it with this one.", "Llevas esto puesto. Toca L3 tres veces sobre otro objeto para compararlo con este."), true); return; }
-        string cls = Try(() => GameController.Files.BaseItemTypes.Translate(item.Path)?.ClassName, "") ?? "";
+        string cls = Try(() => _itemTypesReady ? GameController.Files.BaseItemTypes.Translate(item.Path)?.ClassName : "", "") ?? "";
         string text = Try(() => ItemPoBText(item), null);
         if (text == null) { Say(T("This item cannot be described to Path of Building.", "Este objeto no se puede describir a Path of Building."), true); return; }
         var slots = cls == "Ring" ? new[] { "Ring 1", "Ring 2" }
@@ -386,6 +386,7 @@ public partial class PoE1AccessCore
     private List<string> SupportGems()
     {
         if (_supportGems != null && _supportGems.Count > 0) return _supportGems;
+        if (!_itemTypesReady) return new System.Collections.Generic.List<string>();
         _supportGems = Try(() => GameController.Files.BaseItemTypes.Contents.Values
             .Where(b => b != null && (b.ClassName ?? "").IndexOf("Support", StringComparison.OrdinalIgnoreCase) >= 0 && (b.ClassName ?? "").IndexOf("Gem", StringComparison.OrdinalIgnoreCase) >= 0)
             .Select(b => (b.BaseName ?? "").Trim())
