@@ -31,16 +31,40 @@ internal sealed class AudioEngine : IDisposable
 
     public AudioEngine()
     {
+        Open();
+        // Follow Windows' playback device (AudioDevice.cs): rebuilt at the next cue after a change.
+        AudioDevice.Changed += () => { _rebuild = true; PluginLog.Write("Audio: Windows' playback device changed; the sounds move to it"); };
+        AudioDevice.Start();
+    }
+
+    private volatile bool _rebuild;
+
+    private void Open()
+    {
         try
         {
             _xa = new XAudio2();
             _master = new MasteringVoice(_xa, 2, SampleRate);
+            // The device was lost (unplugged): rebuilt at the next cue.
+            _xa.CriticalError += (s, e) => { _rebuild = true; PluginLog.Write("Audio: the playback device was lost; reopening"); };
+            Error = "";
         }
         catch (Exception ex)
         {
             Error = ex.Message;
             _xa = null;
         }
+    }
+
+    /// <summary>Closes the sound engine and opens it again on the current default device.</summary>
+    private void RebuildIfNeeded()
+    {
+        if (!_rebuild) return;
+        _rebuild = false;
+        Close();
+        _loopKey = null;
+        Open();
+        PluginLog.Write("Audio: " + (_xa != null ? "reopened on the current playback device" : "could not reopen: " + Error));
     }
 
     // A warning that must be heard (the dodge warning) turns everything else down for a moment.
@@ -64,6 +88,7 @@ internal sealed class AudioEngine : IDisposable
     private void Play(string key, Func<float[]> make, float volume, bool priority)
     {
         volume *= Master;
+        RebuildIfNeeded();
         if (_xa == null || volume <= 0f) return;
         try
         {
@@ -110,6 +135,7 @@ internal sealed class AudioEngine : IDisposable
     /// going, from `pan` (-1 left .. +1 right) at `ratio` times its pitch.</summary>
     public void SetLoop(string key, Func<float[]> make, float volume, float pan, float ratio)
     {
+        RebuildIfNeeded();
         if (_xa == null) return;
         try
         {
@@ -176,6 +202,12 @@ internal sealed class AudioEngine : IDisposable
 
     public void Dispose()
     {
+        AudioDevice.Stop();
+        Close();
+    }
+
+    private void Close()
+    {
         try
         {
             foreach (var (voice, data) in _voices)
@@ -192,6 +224,8 @@ internal sealed class AudioEngine : IDisposable
             _xa?.Dispose();
         }
         catch { }
+        _loopData = _loopOld = null;
+        _master = null;
         _xa = null;
     }
 }
