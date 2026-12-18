@@ -197,7 +197,10 @@ A new line in the game's quest tracker (the next step of a quest) is said as it 
 TRIALS OF ASCENDANCY AND THE LABYRINTH (NOT TESTED YET)
 Traps have a scanner kind of their own, Traps, and a trap ticks from its side (a quick metallic
 double tick) when you are about to walk into it: close, where the left stick points, or right
-beside you. A trial's door, its levers and keys, any Locked Door in it and its plaque have a
+beside you. When a trap close to you is about to strike (spikes coming up, a jet firing, a blade
+starting), the dodge warning plays from its side, once per strike ("Dodge warning" setting).
+Every trap's changes are logged ("Trap state: ..."), so the first runs through the trials show
+which trap does what; not tested in the game yet. A trial's door, its levers and keys, any Locked Door in it and its plaque have a
 scanner kind of their own, Trial of Ascendancy, and stay listed for the visit once seen, with
 their state ("Lever, not pulled", "Locked Door, locked, a lever opens it"); unexplored ground
 that holds the trial says "leads to the Trial of Ascendancy". Every other door is under Doors.

@@ -409,6 +409,7 @@ internal sealed partial class Navigator
         TickBump(now, p);
         if (AnnounceNearby) TickNearby(now, p, itemName);
         TickLabyrinth(now);
+        TickTrapStrikes(now, p);   // a trial's trap about to strike (TrapStrikes.cs)
         TickAreaLog(now);
         PollLootLabels(now);
         if (LootKind != null) TickLoot(now, p);
