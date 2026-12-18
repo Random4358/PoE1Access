@@ -78,7 +78,9 @@ public partial class PoE1AccessCore
     private readonly HashSet<string> _legendPicturesLogged = new HashSet<string>();
     private long _legendRoot;
     private long _nextLegendSearchMs, _nextLegendPollMs, _legendFullSearchMs;
-    private string _legendSig = "", _actionMenuSig = "";
+    private string _legendSig = "", _actionMenuSig = "", _legendPendingSig = "";
+    private long _legendPendingSinceMs;
+    private const int LegendSettleMs = 400;
     private List<string> _legendNow = new List<string>();
     private bool _bindingMode, _legendWasBusy, _bindingHowSaid, _bindingListOpen;
     private string _bindingDetailsPending = "";
@@ -184,7 +186,13 @@ public partial class PoE1AccessCore
         // screen (the mod started with the window open, or noticed it late).
         if (uiBusy && !_legendWasBusy) _legendSig = "";
         _legendWasBusy = uiBusy;
+        // The game builds a window's legend over a moment, adding and dropping entries as it
+        // opens (the logs held a third of the legends said twice within a second: "A: Select. B:
+        // Back", then half a second later the same with "L3: Edit Search" added). A legend is
+        // said once it has stayed the same for LegendSettleMs, so only the finished one is heard.
+        if (sig != _legendPendingSig) { _legendPendingSig = sig; _legendPendingSinceMs = now; }
         if (sig == _legendSig) return;
+        if (now - _legendPendingSinceMs < LegendSettleMs) return;
         _legendSig = sig;
         // Said when they appear (a window opening, an item selected) and when they change.
         if ((uiBusy || binding) && entries.Count > 0)
