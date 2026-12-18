@@ -437,6 +437,7 @@ internal sealed partial class Navigator
     private readonly HashSet<long> _enemySeen = new HashSet<long>();
     private long _enemyArea = -1, _nextEnemyTickMs, _nextIntoViewMs, _targetId = -1;
     private string _lastTargetName = "";
+    private readonly Dictionary<string, long> _intoViewSaidMs = new Dictionary<string, long>();   // name -> when it came into view
     private long _lastTargetNameMs;
 
     private void TickEnemies(long now, Vector2 p)
@@ -445,7 +446,7 @@ internal sealed partial class Navigator
         _nextEnemyTickMs = now + 60;
 
         long area = Try(() => (long)_gc.Area.CurrentArea.Hash, 0L);
-        if (area != _enemyArea) { _enemyArea = area; _enemySeen.Clear(); _enemyNextMs.Clear(); _targetId = -1; }
+        if (area != _enemyArea) { _enemyArea = area; _enemySeen.Clear(); _enemyNextMs.Clear(); _intoViewSaidMs.Clear(); _targetId = -1; }
 
         var near = new List<(Entity E, long Id, Vector2 G, float Dist, MonsterRarity Rarity)>();
         Entity targeted = null;
@@ -476,7 +477,12 @@ internal sealed partial class Navigator
                     // The same name again within 2 seconds (the target moving between monsters of
                     // one kind) is left to the blips.
                     string named = Describe(targeted, null);
-                    if (named != _lastTargetName || now - _lastTargetNameMs > 2000)
+                    // An enemy just coming into view is named, with its side, by the lines
+                    // below; saying it here too gave each new monster twice ("Sand Spitter",
+                    // then "Sand Spitter, up left" 2 ms later, in the logs of 28 Nov 2026).
+                    bool comingIntoView = AnnounceEnemies && (!_enemySeen.Contains(tid) ||
+                        _intoViewSaidMs.TryGetValue(NameOf(targeted, null), out long sawMs) && now - sawMs < 2000);
+                    if (!comingIntoView && (named != _lastTargetName || now - _lastTargetNameMs > 2000))
                     {
                         int life = (int)Math.Round(Try(() => targeted.GetComponent<Life>().HPPercentage, 1f) * 100);
                         Tell(PoE1Access.News.EnemyNames, named + (life < 100 ? T($", {life} percent", $", {life} por ciento") : ""), true, true);
@@ -513,6 +519,7 @@ internal sealed partial class Navigator
                     string mods = grp.Key.Rarity != MonsterRarity.White ? MonsterMods(grp.First().E) : "";
                     string rev = ReviverAlerts && IsReviver(grp.First().E) ? T(", reviver", ", resucitador") : "";
                     parts.Add(grp.Key.Name + (n > 1 ? ", " + n : "") + rar + rev + dir + (mods.Length > 0 ? ": " + mods : ""));
+                    _intoViewSaidMs[grp.Key.Name] = now;
                     if (parts.Count >= 4) break;
                 }
                 bool strong = fresh.Any(x => x.Rarity == MonsterRarity.Rare || x.Rarity == MonsterRarity.Unique || ReviverAlerts && IsReviver(x.E));
