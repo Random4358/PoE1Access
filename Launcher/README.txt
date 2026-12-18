@@ -147,6 +147,10 @@ up to date the same way. Your Exile API settings are kept. Without an internet c
 simply starts the version you have. After an update it reads what changed (the release notes of
 every version since the last one you had), and keeps them in app\whats-new.txt.
 
+To update without closing the game, run "Stop the mod.bat" in this folder: the mod stops and the
+game keeps running. Then start PoE1Access.exe again: it updates if there is something new, and
+joins the game that is already open.
+
 TUTORIAL (OPTIONAL)
 A few seconds into your first game with the mod, and again with each new character, it asks
 whether you want tutorials for that character: tap L3 for yes, double tap L3 for no, or hold

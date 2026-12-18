@@ -1,4 +1,4 @@
-# Builds the release package: dist\PoE1Access (folder) and dist\PoE1Access.zip.
+﻿# Builds the release package: dist\PoE1Access (folder) and dist\PoE1Access.zip.
 #
 #   PoE1Access\
 #     PoE1Access.exe        the launcher (self-contained, one file)
@@ -64,6 +64,7 @@ Copy-Item (Join-Path $prism "LICENSES") $lic -Recurse
 $version = (Get-Content (Join-Path $root "VERSION") -TotalCount 1).Trim()
 Set-Content (Join-Path $dist "app\version.txt") $version -Encoding ascii
 Copy-Item (Join-Path $root "Launcher\README.txt") $dist
+Copy-Item (Join-Path $root "Launcher\Stop the mod.bat") $dist
 Copy-Item (Join-Path $root "LICENSE") (Join-Path $dist "LICENSE.txt")
 Remove-Item -Recurse -Force $work
 Compress-Archive -Path $dist -DestinationPath (Join-Path $root "dist\PoE1Access.zip") -Force

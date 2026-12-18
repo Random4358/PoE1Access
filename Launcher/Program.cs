@@ -56,6 +56,11 @@ internal static class Program
             _gameCommand = args.Skip(gameAt).ToArray();
             args = args.Take(gameAt).ToArray();
         }
+        // "PoE1Access.exe stop" (Stop the mod.bat): the mod stops and the game keeps running, so
+        // an update can be put in and the mod started again with the game open (as Poe2Access).
+        if (args.Any(a => a.Equals("stop", StringComparison.OrdinalIgnoreCase)))
+            return StopMod();
+
         // The test switches may run next to a real launcher.
         bool test = args.Any(a => a.StartsWith("--", StringComparison.Ordinal) && a.EndsWith("-test", StringComparison.OrdinalIgnoreCase)) ||
                     args.Any(a => a.Equals("--setup-only", StringComparison.OrdinalIgnoreCase));
@@ -785,6 +790,36 @@ internal static class Program
     [DllImport("kernel32.dll")] private static extern IntPtr GlobalAlloc(uint flags, UIntPtr bytes);
     [DllImport("kernel32.dll")] private static extern IntPtr GlobalLock(IntPtr mem);
     [DllImport("kernel32.dll")] private static extern bool GlobalUnlock(IntPtr mem);
+
+    /// <summary>Stops this mod's Exile API, its pre-game reader and its other launcher, never the game.</summary>
+    private static int StopMod()
+    {
+        Directory.CreateDirectory(AppDir);
+        try { Loc.UseGameLanguage(Log); } catch { }
+        try { _speech = SpeechFactory.Create(); } catch { }
+        string self = Environment.ProcessPath ?? "";
+        int me = Environment.ProcessId;
+        string reader = Path.Combine(AppDir, "reader");
+        int stopped = 0;
+        bool Ours(Process p, string folder)
+        {
+            try { return p.MainModule?.FileName?.StartsWith(folder, StringComparison.OrdinalIgnoreCase) == true; } catch { return false; }
+        }
+        foreach (var p in Process.GetProcessesByName("Loader").Where(p => Ours(p, ExileApiDir))
+                     .Concat(Process.GetProcessesByName("PoE1AccessReader").Where(p => Ours(p, reader)))
+                     .Concat(Process.GetProcessesByName(Path.GetFileNameWithoutExtension(self)).Where(p => p.Id != me && Ours(p, Root))))
+        {
+            try { p.Kill(true); p.WaitForExit(5000); stopped++; Log("Stopped " + p.ProcessName + " (" + p.Id + ")"); }
+            catch (Exception ex) { Log("Could not stop " + p.ProcessName + ": " + ex.Message); }
+        }
+        Log("Stop: " + stopped + " processes stopped");
+        Say(stopped > 0
+            ? T("Path of Exile access stopped. The game keeps running; start Path of Exile access again to go on.",
+                "Path of Exile access se ha detenido. El juego sigue abierto; vuelve a iniciar Path of Exile access para continuar.")
+            : T("Path of Exile access was not running.", "Path of Exile access no se estaba ejecutando."));
+        Thread.Sleep(4000);   // let the speech finish before this closes
+        return 0;
+    }
 
     private static Process StartLoader()
     {
