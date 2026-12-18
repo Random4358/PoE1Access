@@ -380,6 +380,7 @@ internal sealed partial class Navigator
         RememberExits(now);
         if (now >= _nextInstancePlacesMs) { _nextInstancePlacesMs = now + 500; Try(() => { RememberInstancePlaces(now); return true; }, false); }
         if (!uiBusy) TickAreaDescription(now, p);
+        Try(() => { TickAreaCensus(now, p); return true; }, false);   // research, also with a window open (AreaCensus.cs)
 
         if (uiBusy)
         {
@@ -410,7 +411,6 @@ internal sealed partial class Navigator
         if (AnnounceNearby) TickNearby(now, p, itemName);
         TickLabyrinth(now);
         TickTrapStrikes(now, p);   // a trial's trap about to strike (TrapStrikes.cs)
-        TickAreaCensus(now, p);    // research: every object against the scanner (AreaCensus.cs)
         TickAreaLog(now);
         PollLootLabels(now);
         if (LootKind != null) TickLoot(now, p);
