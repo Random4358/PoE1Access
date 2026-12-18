@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using ExileCore.PoEMemory.Components;
@@ -54,17 +54,26 @@ internal sealed partial class Navigator
         if (p.Contains("darkshrine")) return LabKind.Darkshrine;
         if (p.Contains("lever") || p.Contains("switch")) return LabKind.Lever;
         if (p.Contains("key")) return LabKind.Key;
-        if (p.Contains("font") || p.Contains("altar")) return LabKind.Font;   // the Divine Font, the Altar of Ascendancy
+        // The Divine Font; the Altar of Ascendancy, "LabyrinthAscendancyDevice" in the game's files.
+        if (p.Contains("font") || p.Contains("altar") || p.Contains("ascendancydevice")) return LabKind.Font;
         if (p.Contains("door") || p.Contains("gate")) return LabKind.Door;
         if (TrapWords.Any(w => p.Contains(w))) return LabKind.Trap;
         return LabKind.Other;
     }
+
+    // The Labyrinth's traps this game version has (its object list, read from the game's memory on
+    // 18 Dec 2026): Metadata/Terrain/Labyrinth/Traps/ LabyrinthArrowTrap (also _Single and
+    // _Triggered), LabyrinthBeamTrap, LabyrinthCascadeSpikeTrap, LabyrinthLavaAura (also _1x3 and
+    // _3x3), LabyrinthSpikeTrap (also _Pressure).
 
     /// <summary>A trap's kind in words, from its path: "Spike trap", "Sawblade", "Blade sentry"...</summary>
     public static string TrapName(string path)
     {
         string p = (path ?? "").ToLowerInvariant();
         if (p.Contains("pressureplate") || p.Contains("pressure_plate")) return T("Pressure plate, sets off a trap", "Placa de presión, activa una trampa");
+        if (p.Contains("spiketrap_pressure")) return T("Pressure spike trap", "Trampa de pinchos de presión");
+        if (p.Contains("lavaaura") || p.Contains("lava")) return T("Lava trap", "Trampa de lava");
+        if (p.Contains("beamtrap")) return T("Beam trap", "Trampa de rayo");
         if (p.Contains("cleaver")) return T("Cleaver trap", "Trampa de cuchilla");
         if (p.Contains("spike")) return T("Spike trap", "Trampa de pinchos");
         if (p.Contains("sawblade") || p.Contains("saw")) return T("Sawblade", "Sierra");

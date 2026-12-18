@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
@@ -42,6 +42,8 @@ internal sealed partial class Navigator
         foreach (Entity e in Entities())
         {
             if (LabObject(e) != LabKind.Trap) continue;
+            // Lava is burning ground all the time, not a trap that strikes.
+            if ((Try(() => e.Path, "") ?? "").IndexOf("LavaAura", StringComparison.OrdinalIgnoreCase) >= 0) continue;
             long id = Try(() => (long)e.Id, 0L);
             if (id == 0) continue;
             Vector2 g = Try(() => e.GridPosNum, Vector2.Zero);
