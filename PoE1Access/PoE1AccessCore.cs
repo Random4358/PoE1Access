@@ -2148,6 +2148,16 @@ public partial class PoE1AccessCore : BaseSettingsPlugin<PoE1AccessSettings>
             {
                 // Stop at lists (tab bars, long menus): their first text belongs to another item.
                 if (Try(() => p.ChildCount, 99L) > 3) break;
+                // A control with words of its own beside others with their own (character
+                // selection's "options" and "log out", 18 Dec 2026): the other's words are not its
+                // label ("log out. options" was said).
+                if (value.Length > 0)
+                {
+                    var sibs = Try<IList<Element>>(() => p.Children, null);
+                    if (sibs != null && sibs.Count(k => k.Address != e.Address && UiText.VisibleLocal(Mem, k) && CleanText(FirstText(k, 4, null)).Length > 0) > 0 &&
+                        sibs.Any(k => k.Address != e.Address && IsButton(k)))
+                        break;
+                }
                 label = CleanText(FirstText(p, 5, value));
                 if (label.Length > 0) break;
                 p = UiText.ParentOf(Mem, p);
