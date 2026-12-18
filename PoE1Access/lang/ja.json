@@ -523,6 +523,7 @@
  "Now hold L3 and push the right stick left or right to go through that kind.": "次は、L3を押したまま右スティックを左右に倒して、その種類を巡ってください。",
  "Now tap L3 to hear where it is.": "次は、L3を1回押して、その場所を聞いてください。",
  "Now {0}, {1}": "今は{0}、{1}",
+ "Now {0}, {1}, then {2}, {3}": "今は{0}、{1}、次に{2}、{3}",
  "Objects": "オブジェクト",
  "Off hand": "オフハンド",
  "Off the route. Go {0}": "ルートから外れました。{0}へ進んでください",

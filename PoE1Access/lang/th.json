@@ -523,6 +523,7 @@
  "Now hold L3 and push the right stick left or right to go through that kind.": "ตอนนี้กด L3 ค้างแล้วดันสติ๊กขวาไปซ้ายหรือขวาเพื่อไล่ดูประเภทนั้น",
  "Now tap L3 to hear where it is.": "ตอนนี้แตะ L3 เพื่อฟังว่ามันอยู่ตรงไหน",
  "Now {0}, {1}": "ตอนนี้ {0}, {1}",
+ "Now {0}, {1}, then {2}, {3}": "ตอนนี้ {0}, {1} แล้ว {2}, {3}",
  "Objects": "วัตถุ",
  "Off hand": "มือรอง",
  "Off the route. Go {0}": "ออกนอกเส้นทาง ไปทาง{0}",

@@ -2090,6 +2090,8 @@ internal sealed partial class Navigator
     private Vector2 _legEnd = new Vector2(-1, -1);
     private float _legStartLen;
     private bool _legPrompted;
+    private Vector2 _saidAheadEnd = new Vector2(-9999, -9999);   // a leg already said with the short one before it
+    private const float ShortLegCells = 4f;
     private string _lastPromptDir = "";
     private long _lastPromptMs;
     private long _offRouteSinceMs = -1;
@@ -2100,6 +2102,7 @@ internal sealed partial class Navigator
     {
         _legEnd = new Vector2(-1, -1);
         _legPrompted = false;
+        _saidAheadEnd = new Vector2(-9999, -9999);
         _lastPromptDir = "";
         _offRouteSinceMs = -1;
         _offRouteSaid = false;
@@ -2211,6 +2214,21 @@ internal sealed partial class Navigator
 
         Leg next = _guideLegs[k + 1];
         _legPrompted = true;
+        // Already said with the short leg before it ("..., then up right, 23").
+        if ((next.End - _saidAheadEnd).Length() <= 6f) return;
+        // A short next leg (a step or two around a corner) and the one after it in one line: said
+        // apart they came a fraction of a second after each other ("Now right, 2", then "Now up
+        // right, 23" 0.36 s later, in the logs of 30 Nov 2026).
+        if (next.Len < ShortLegCells && k + 2 < _guideLegs.Count)
+        {
+            Leg after = _guideLegs[k + 2];
+            _saidAheadEnd = after.End;
+            _say(T($"Now {next.Dir}, {Steps(next.Len)}, then {after.Dir}, {Steps(after.Len)}",
+                   $"Ahora {next.Dir}, {Steps(next.Len)}, luego {after.Dir}, {Steps(after.Len)}"));
+            _lastPromptDir = after.Dir;
+            _lastPromptMs = now;
+            return;
+        }
         _say(T($"Now {next.Dir}, {Steps(next.Len)}", $"Ahora {next.Dir}, {Steps(next.Len)}"));
         _lastPromptDir = next.Dir;
         _lastPromptMs = now;

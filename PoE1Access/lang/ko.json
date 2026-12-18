@@ -523,6 +523,7 @@
  "Now hold L3 and push the right stick left or right to go through that kind.": "이제 L3를 누른 채 오른쪽 스틱을 왼쪽이나 오른쪽으로 밀어 그 종류를 넘기세요.",
  "Now tap L3 to hear where it is.": "이제 L3를 한 번 눌러 위치를 들으세요.",
  "Now {0}, {1}": "현재 {0}, {1}",
+ "Now {0}, {1}, then {2}, {3}": "현재 {0}, {1}, 그다음 {2}, {3}",
  "Objects": "오브젝트",
  "Off hand": "보조 장비",
  "Off the route. Go {0}": "경로를 벗어남. {0} 방향으로 가세요",
