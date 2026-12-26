@@ -512,7 +512,6 @@
  "No support gems read yet": "サポートジェムはまだ読み取られていません",
  "No tutorials, and new characters will not be asked. Both can be changed in the mod menu, under Tutorial.": "チュートリアルなし、新しいキャラクターでも確認しません。どちらもModメニューのチュートリアルで変更できます。",
  "No tutorials. They are all in the mod menu, under Tutorial, whenever you want them.": "チュートリアルなし。必要なときは、Modメニューのチュートリアルにすべてあります。",
- "No vendor window open": "商人のウィンドウが開いていません",
  "No way found to {0}.": "{0}への道が見つかりません。",
  "No: not a boss": "いいえ: ボスではない",
  "None of the map support has been tried in the game yet. Every map writes what the mod found to its log; send it after your first maps so it can be made exact.": "マップへの対応は、まだゲームで試されていません。マップごとに、Modが見つけたものがログに書き込まれます。最初のマップの後にそのログを送ってもらえれば、正確にできます。",

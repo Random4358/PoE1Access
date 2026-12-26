@@ -497,8 +497,8 @@ public partial class PoE1AccessCore
         var (place, label, col, row) = Locate(item);
         _lastFocusWasEquipment = place == ItemPlace.Equipped;
         NoteCraftItem(item);   // for the triple tap's comparison (BuildCraft.cs)
-        // A vendor's item: its price is looked for on screen (Currency.cs).
-        PriceAnchor(item, place != ItemPlace.None);
+        // A vendor's item: its price is looked for in its tooltip (Currency.cs).
+        PriceAnchor(item, hover, place != ItemPlace.None);
         string title = ItemTitle(item);
         string head;
         switch (place)
@@ -517,6 +517,7 @@ public partial class PoE1AccessCore
         if (_handItemAddr != 0 && _handItemAddr != item.Address) head = T($"Over {head}", $"Sobre {head}");
 
         var lines = new List<string> { head };
+        if (_priceInItem) lines.Add(_priceText);   // a vendor's price, right after the name (Currency.cs)
         string missing = MissingRequirement(item);
         if (missing.Length > 0) lines.Add(missing);
         lines.AddRange(ItemLines(item));

@@ -512,7 +512,6 @@
  "No support gems read yet": "ยังไม่มีหินเสริมที่อ่านได้",
  "No tutorials, and new characters will not be asked. Both can be changed in the mod menu, under Tutorial.": "ไม่มีบทเรียนสอนเล่น และตัวละครใหม่จะไม่ถูกถาม เปลี่ยนได้ทั้งสองอย่างในเมนูม็อด ใต้หัวข้อบทเรียน",
  "No tutorials. They are all in the mod menu, under Tutorial, whenever you want them.": "ไม่มีบทเรียนสอนเล่น ทุกบทอยู่ในเมนูม็อด ใต้หัวข้อบทเรียน เมื่อคุณต้องการ",
- "No vendor window open": "ไม่มีหน้าต่างพ่อค้าเปิดอยู่",
  "No way found to {0}.": "ไม่พบเส้นทางไป {0}",
  "No: not a boss": "ไม่: ไม่ใช่บอส",
  "None of the map support has been tried in the game yet. Every map writes what the mod found to its log; send it after your first maps so it can be made exact.": "การรองรับแมปทั้งหมดยังไม่เคยทดลองในเกม ทุกแมปเขียนสิ่งที่ม็อดพบลงล็อก ส่งล็อกหลังแมปแรก ๆ ของคุณเพื่อให้ทำได้แม่นยำ",

@@ -24,25 +24,23 @@ namespace PoE1Access;
 //   every currency in your bag, and in the open stash tab, by name and count. (A key can be set
 //   for it in Exile API's menu, CurrencyHotkey.)
 //
-//   A vendor's price: the game shows it only on screen, in the selected item's tooltip, as a
-//   currency's picture and a number ("1x" beside an Orb of Transmutation). With a vendor's window
-//   open, the pictures of currency that appear when you select an item are matched to their
-//   names (by your own currency's pictures, which the game names in its language, else by the
-//   picture's file), with the number beside each: "Price: 1 Orb of Transmutation, you have 3",
-//   or "you need 2 more". Hold L3 and push the right stick up to hear it again.
+//   A vendor's price: the game shows it only in the selected item's tooltip, as "Cost:", "1x",
+//   "Orb of Transmutation", each a text of its own (seen 26 Dec 2026 at Nessa's). The tooltip is
+//   found through the item (TooltipLink.cs) and the amounts with the name after each are said:
+//   "Price: 1 Orb of Transmutation, you have 3". Hold L3 and push the right stick up to hear it
+//   again. The names are the game's, in its language. ExileApi's pointer to the purchase window
+//   is stale on this game version, so whether a shop is open is not asked: only an item for sale
+//   has these lines.
 //
 //   Selling: what the vendor offers in return is read as it changes ("Vendor offers: 3 Alteration
 //   Shard"), from the sell window's own list.
-//
-// NOT YET SEEN IN THE GAME (written 25 Nov 2026): how the price is laid out on screen is not
-// known; when a price cannot be found, what appeared on screen is written to the log ("Vendor
-// price not found: ..."), so it can be made exact from the first test.
 public partial class PoE1AccessCore
 {
     private long _priceAnchorMs = -100000, _priceItemAddr;
     private bool _priceDone = true;
     private string _priceText = "";
-    private readonly HashSet<long> _priceLogged = new HashSet<long>();
+    private Element _priceElement;
+    private long _priceSeenMs = -100000;   // a price was read: a shop is open
 
     // ---- What you have ----
 
@@ -98,84 +96,96 @@ public partial class PoE1AccessCore
 
     // ---- A vendor's price ----
 
-    private bool PurchaseOpen()
-    {
-        var ui = Try(() => GameController.IngameState.IngameUi, null);
-        if (ui == null) return false;
-        return Try(() => ui.PurchaseWindow?.IsVisible ?? false, false) || Try(() => ui.PurchaseWindowHideout?.IsVisible ?? false, false);
-    }
+    /// <summary>Whether a vendor's item was selected a moment ago.</summary>
+    private bool PurchaseOpen() => _clock.ElapsedMilliseconds - _priceSeenMs < 5000;
 
-    /// <summary>An item was selected; with a vendor's window open and the item not yours, its price is looked for.</summary>
-    private void PriceAnchor(Entity item, bool yours)
+    /// <summary>An item was selected; when it is not yours, its price is looked for in its tooltip.</summary>
+    private void PriceAnchor(Entity item, Element at, bool yours)
     {
-        if (item == null || yours || !PurchaseOpen()) return;
-        if (item.Address == _priceItemAddr && !_priceDone) return;
+        if (item == null) return;
+        if (yours) { _priceDone = true; _pricePending = false; _priceInItem = false; _priceText = ""; _priceItemAddr = 0; return; }
+        if (item.Address == _priceItemAddr) { TryPrice(); return; }
         _priceItemAddr = item.Address;
+        _priceElement = at;
         _priceAnchorMs = _clock.ElapsedMilliseconds;
         _priceDone = false;
         _priceText = "";
+        _priceInItem = false;
+        _pricePending = true;
+        TryPrice();
     }
 
-    // Called from the focus walk with every element shown now and those new since the last walk.
-    private void CatchPrice(long now, Dictionary<long, (Element E, string Path)> elements)
+    // The item is held back for up to 0.3 s until its tooltip is there, so that the price comes
+    // right after its name; a tooltip that takes longer has its price said after the item.
+    private bool _pricePending, _priceInItem;
+    private const int PriceWaitMs = 300;
+    private bool PriceAwaited => _pricePending && _clock.ElapsedMilliseconds - _priceAnchorMs < PriceWaitMs + 100;
+
+    /// <summary>Called while the selected item is being read, until its price is settled.</summary>
+    private void TryPrice()
     {
-        if (_priceDone) return;
-        long since = now - _priceAnchorMs;
-        if (since < 150) return;
-        var mem = Mem;
+        if (!_pricePending) return;
+        long now = _clock.ElapsedMilliseconds;
+        if (LookForPrice(now, out bool tooltip)) { _priceInItem = true; _pricePending = false; }
+        else if (tooltip) _pricePending = false;   // it is there, without a price (looked at a little longer)
+        else if (now - _priceAnchorMs >= PriceWaitMs) _pricePending = false;
+    }
 
-        // Currency pictures shown since the item was selected; after a moment, any shown outside
-        // the vendor's and your own grids (a tooltip kept on screen).
-        var fresh = _recentFresh.Where(f => f.Ms >= _priceAnchorMs - 300).Select(f => f.Addr).ToHashSet();
-        var found = new List<(string Path, string Art, int Amount)>();
-        foreach (var kv in elements)
+    private void CatchPrice(long now)
+    {
+        if (_priceDone || PriceAwaited || _pendingText != _lastHoverSpoken) return;
+        if (LookForPrice(now, out _)) Say(_priceText, false);
+        else if (now - _priceAnchorMs >= 1500)
         {
-            if (since < 500 && !fresh.Contains(kv.Key)) continue;
-            string art = ArtPathOf(kv.Value.E);
-            if (!art.StartsWith("Art/2DItems/Currency/", StringComparison.OrdinalIgnoreCase)) continue;
-            if (Try(() => UiText.TypeOf(mem, kv.Value.E), (ElementType?)null) == ElementType.InventoryItem) continue;
-            int amount = AmountBeside(kv.Value.E);
-            if (amount <= 0) continue;
-            found.Add((kv.Value.Path, art, amount));
-        }
-
-        if (found.Count == 0)
-        {
-            if (since < 1200) return;
             _priceDone = true;
-            if (_priceLogged.Add(_priceItemAddr) && _priceLogged.Count < 100)
-            {
-                var seen = _recentFresh.Where(f => f.Ms >= _priceAnchorMs - 300 && elements.ContainsKey(f.Addr)).Take(60)
-                    .Select(f => { var el = elements[f.Addr]; string t = CleanText(UiText.Text(mem, el.E)); string a = ArtPathOf(el.E); return "[" + el.Path + "]" + (t.Length > 0 ? " \"" + t + "\"" : "") + (a.Length > 0 ? " " + a : ""); })
-                    .Where(s => s.Contains('"') || s.Contains("Art/"));
-                PluginLog.Write("Vendor price not found: " + string.Join(" | ", seen));
-            }
-            return;
+            PluginLog.Write("No price found in the item's tooltip");
         }
+    }
+
+    private bool LookForPrice(long now, out bool tooltip)
+    {
+        var lines = LinkedTooltipLines(_priceElement, false, out _);
+        var cost = PriceIn(lines);
+        tooltip = lines.Count > 1;
+        if (cost.Count == 0) return false;
 
         _priceDone = true;
+        _priceSeenMs = now;
         var held = CurrencyHeld(out _);
         var parts = new List<string>();
-        foreach (var f in found.GroupBy(x => x.Art).Select(g => g.First()))
+        foreach (var (amount, name) in cost)
         {
-            string name = CurrencyNameForArt(f.Art, held);
             int have = held.TryGetValue(name, out var h) ? h.Count : 0;
-            string afford = have >= f.Amount ? T($"you have {have}", $"tienes {have}")
+            string afford = have >= amount ? T($"you have {have}", $"tienes {have}")
                 : have == 0 ? T("you have none", "no tienes")
-                : T($"you have {have}, {f.Amount - have} more needed", $"tienes {have}, faltan {f.Amount - have}");
-            parts.Add(f.Amount + " " + name + ", " + afford);
-            PluginLog.Write("Vendor price: [" + f.Path + "] " + f.Art + " x" + f.Amount + " -> " + name + ", have " + have);
+                : T($"you have {have}, {amount - have} more needed", $"tienes {have}, faltan {amount - have}");
+            parts.Add(amount + " " + name + ", " + afford);
         }
         _priceText = T("Price: ", "Precio: ") + string.Join(". ", parts);
-        Say(_priceText, false);
+        PluginLog.Write("Vendor " + _priceText + " after " + (now - _priceAnchorMs) + " ms");
+        return true;
+    }
+
+    /// <summary>The amounts and currencies of a tooltip's price: "1x" then "Orb of Transmutation".</summary>
+    private static List<(int Amount, string Name)> PriceIn(List<string> lines)
+    {
+        var cost = new List<(int, string)>();
+        for (int i = 0; i + 1 < lines.Count; i++)
+        {
+            var m = Regex.Match(lines[i], @"^(\d[\d,.\u00A0 ]*)\s*[x\u00D7]$");
+            if (!m.Success || !int.TryParse(Regex.Replace(m.Groups[1].Value, @"\D", ""), out int n) || n <= 0) continue;
+            cost.Add((n, lines[++i]));
+        }
+        return cost;
     }
 
     private void SayPriceAgain()
     {
         if (SayTradeAgain()) return;   // the exchange or a market listing (Trade.cs)
-        if (!PurchaseOpen()) { Say(T("No vendor window open", "No hay ventana de vendedor abierta"), true); return; }
         Say(_priceText.Length > 0 ? _priceText : T("No price found for this item", "No se encontró precio para este objeto"), true);
     }
+
+    // ---- Currency pictures (the crafting bench's costs, Hideout.cs) ----
 
     // The number beside a currency picture: in it, its parent's other children, or its
     // grandparent's ("1x", "x1", "3").

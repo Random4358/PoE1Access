@@ -55,6 +55,28 @@ public partial class PoE1AccessCore
         long since = now - _tipAnchorMs;
         if (since > 1000 || now - _panelsChangedMs < 600) { _tipAnchorDone = true; return; }
 
+        // The tooltip the game links to the selected thing (TooltipLink.cs), when it has one.
+        if (since >= 120)
+        {
+            Element at = elements.TryGetValue(_tipAnchorAddr, out var ae) ? ae.E : Try(() => Game.GetObject<Element>(_tipAnchorAddr), null);
+            var linked = LinkedTooltipLines(at, true, out long tip)
+                .Where(t => t.Length > 1 && _tipAnchorText.IndexOf(t, StringComparison.OrdinalIgnoreCase) < 0 && !_menuTipLines.Contains(t)).ToList();
+            if (linked.Count > 0)
+            {
+                string linkSig = string.Join("|", linked);
+                if (linkSig != _tipPendingSig) { _tipPendingSig = linkSig; _tipPendingMs = now; return; }
+                if (now - _tipPendingMs < 80) return;
+                _tipAnchorDone = true;
+                _tipBoxAddr = tip;
+                _tipBoxText = JoinSpeech(linked);
+                _menuTipLines = linked;
+                _menuTipIndex = 0;
+                PluginLog.Write("Tooltip, linked: " + string.Join(" | ", linked));
+                Say(_tipBoxText, false);
+                return;
+            }
+        }
+
         var mem = Mem;
         string anchorPath = elements.TryGetValue(_tipAnchorAddr, out var an) ? an.Path : null;
         var legendPaths = _legends.Where(l => l != null && elements.ContainsKey(l.Address)).Select(l => elements[l.Address].Path).ToList();

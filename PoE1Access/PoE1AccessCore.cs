@@ -1860,7 +1860,7 @@ public partial class PoE1AccessCore : BaseSettingsPlugin<PoE1AccessSettings>
         var fresh = state.Keys.Where(k => !prev.ContainsKey(k)).ToList();
         Guard("tooltips", () => CatchTooltip(now, state, elements, fresh));
         Guard("changed text", () => SayChangedText(elements, now));   // character creation (ChangedText.cs)
-        Guard("prices", () => CatchPrice(now, elements));
+        Guard("prices", () => CatchPrice(now));
         if (fresh.Count > 0 && fresh.Count <= 400 && now - _panelsChangedMs > 600)
         {
             var texts = fresh.Select(k => (Key: k, Text: CleanText(UiText.Text(mem, elements[k].E)))).Where(x => x.Text.Length > 0).ToList();
@@ -2357,7 +2357,7 @@ public partial class PoE1AccessCore : BaseSettingsPlugin<PoE1AccessSettings>
             return;
         }
 
-        if (stableFor >= Settings.HoverDelayMs.Value && text != _lastHoverSpoken)
+        if (stableFor >= Settings.HoverDelayMs.Value && text != _lastHoverSpoken && !PriceAwaited)
         {
             // A dialogue's options are read one at a time by PollDialogue, not as one list.
             if (IsWholeOptionList(text) || IsWorldMapText(text) || _hoverQuiet || IsFateCardText(text)) { _lastHoverSpoken = text; return; }
@@ -2392,7 +2392,7 @@ public partial class PoE1AccessCore : BaseSettingsPlugin<PoE1AccessSettings>
         long tipKey = tipOk ? tip.Address : 0;
 
         // Reading a whole tooltip is many memory reads: reuse the result while nothing changed.
-        if (hoverKey == _hoverKeyHover && tipKey == _hoverKeyTip && now - _hoverCachedAtMs < 1000)
+        if (hoverKey == _hoverKeyHover && tipKey == _hoverKeyTip && now - _hoverCachedAtMs < 1000 && !PriceAwaited)
             return _hoverText;
 
         string text = ComposeHoverText(hover, hoverOk, tip, tipOk);

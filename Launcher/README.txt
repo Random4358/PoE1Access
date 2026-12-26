@@ -361,11 +361,11 @@ passive refunds and the Currency Exchange.
 - Double tap L3 in play: your gold, with the rest of your status.
 - In any window, hold L3 + right stick down: your gold, then every currency in your bag and in
   the open stash tab, by name and count (CurrencyHotkey in Exile API's menu, no key by default).
-- At a vendor, an item's price is said after its description, with whether you can pay it
-  ("Price: 1 Orb of Transmutation, you have 3"). Hold L3 + right stick up: the price again.
+- At a vendor, an item's price is said right after its name, with how many of that currency you
+  have ("Price: 1 Orb of Transmutation, you have 3"). To hear it again: hold L3 and push the
+  right stick up.
 - In the sell window, what the vendor offers is said as it changes ("Vendor offers: ...").
-The price is read from the screen, and this has not been tried in the game yet: when no price
-is found, the mod writes what it saw to its log ("Vendor price not found").
+What the vendor offers when you sell is not tested in the game yet.
 
 TRADE: THE CURRENCY EXCHANGE, THE MARKET AND THE MERCHANT
 Not tested in the game yet. Each trade window is written to the log as it opens ("Trade panel
