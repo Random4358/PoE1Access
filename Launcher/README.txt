@@ -50,7 +50,7 @@ glassy note, ignited a crackle, shocked a falling zap, poisoned a bubbling pair,
 drip, cursed a low swell.
 The two nearest NPCs make a light wooden tap from their side, and
 the nearest other player a quicker, higher double tap (NpcSounds). Life, mana and energy shield
-are spoken as they fall below 75, 50 and 25 percent (AnnounceResources). Double tap L3 for your
+are spoken as they fall past 75, 50 and 25 percent, as "Life 50 percent" (AnnounceResources). Double tap L3 for your
 level and how far you are to the next one ("Level 1, 65 percent of the way to level 2"), then life, mana and the area. Enemies are named once as they come into view, a
 pack in one line with the way to its middle: "Zombie, 3, up right. Rhoa, rare, left". Whatever
 the game is targeting hums steadily from its side (the target tone), higher as its life falls,

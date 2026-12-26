@@ -866,9 +866,11 @@ public partial class PoE1AccessCore : BaseSettingsPlugin<PoE1AccessSettings>
                 _resourceStep[name] = step;
                 if (cur > 0 || name != "Life")
                 {
-                    string spokenName = name == "Life" ? T("Life", "Vida") : name == "Mana" ? T("Mana", "Maná") : T("Energy shield", "Escudo de energía");
-                    int below = (step + 1) * 25;
-                    SayNews(News.LifeAndMana, T($"{spokenName} below {below} percent", $"{spokenName} por debajo del {below} por ciento"), urgent && step <= 1);
+                    // "Life 25 percent": always one of the three lines, so "below" said nothing more.
+                    int line = (step + 1) * 25;
+                    SayNews(News.LifeAndMana, name == "Life" ? T($"Life {line} percent", $"Vida {line} por ciento")
+                        : name == "Mana" ? T($"Mana {line} percent", $"Maná {line} por ciento")
+                        : T($"Energy shield {line} percent", $"Escudo de energía {line} por ciento"), urgent && step <= 1);
                 }
             }
             else if (step > last && pct >= step * 25 + 5)
