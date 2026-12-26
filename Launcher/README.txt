@@ -365,6 +365,9 @@ passive refunds and the Currency Exchange.
   have ("Price: 1 Orb of Transmutation, you have 3"). To hear it again: hold L3 and push the
   right stick up.
 - In the sell window, what the vendor offers is said as it changes ("Vendor offers: ...").
+- A flask is read in the game's own words: what it does ("Recovers 360 Life over 3.50 Seconds"),
+  what a use takes, the uses left, and its other lines. Checked in a shop; your own flasks are
+  not tested in the game yet.
 What the vendor offers when you sell is not tested in the game yet.
 
 TRADE: THE CURRENCY EXCHANGE, THE MARKET AND THE MERCHANT

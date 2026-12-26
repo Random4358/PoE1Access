@@ -520,7 +520,7 @@ public partial class PoE1AccessCore
         if (_priceInItem) lines.Add(_priceText);   // a vendor's price, right after the name (Currency.cs)
         string missing = MissingRequirement(item);
         if (missing.Length > 0) lines.Add(missing);
-        lines.AddRange(ItemLines(item));
+        lines.AddRange(Try(() => FlaskLines(item), null) ?? ItemLines(item));
         // A map: its tier, Atlas Drops, rarity and pack size, and dangerous mods first (Atlas.cs).
         string mapLine = Try(() => MapSummary(item, lines), "");
         if (mapLine.Length > 0) lines.Insert(1, mapLine);

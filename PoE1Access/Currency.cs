@@ -103,7 +103,9 @@ public partial class PoE1AccessCore
     private void PriceAnchor(Entity item, Element at, bool yours)
     {
         if (item == null) return;
-        if (yours) { _priceDone = true; _pricePending = false; _priceInItem = false; _priceText = ""; _priceItemAddr = 0; return; }
+        // Your own flasks wait for their tooltip too: what they do is read from it (FlaskLines).
+        _tipIsYours = yours;
+        if (yours && GetComp<ExileCore.PoEMemory.Components.Charges>(item) == null) { _priceDone = true; _pricePending = false; _priceInItem = false; _priceText = ""; _priceItemAddr = 0; return; }
         if (item.Address == _priceItemAddr) { TryPrice(); return; }
         _priceItemAddr = item.Address;
         _priceElement = at;
@@ -111,13 +113,16 @@ public partial class PoE1AccessCore
         _priceDone = false;
         _priceText = "";
         _priceInItem = false;
+        _gameTip = null;
         _pricePending = true;
         TryPrice();
     }
 
     // The item is held back for up to 0.3 s until its tooltip is there, so that the price comes
     // right after its name; a tooltip that takes longer has its price said after the item.
-    private bool _pricePending, _priceInItem;
+    private bool _pricePending, _priceInItem, _tipIsYours;
+    private List<string> _gameTip;   // the selected item's tooltip in the game's words, once shown
+    private string _noPriceLogged = "", _flaskLogged = "";
     private const int PriceWaitMs = 300;
     private bool PriceAwaited => _pricePending && _clock.ElapsedMilliseconds - _priceAnchorMs < PriceWaitMs + 100;
 
@@ -133,12 +138,14 @@ public partial class PoE1AccessCore
 
     private void CatchPrice(long now)
     {
-        if (_priceDone || PriceAwaited || _pendingText != _lastHoverSpoken) return;
+        if (_priceDone || _tipIsYours || PriceAwaited || _pendingText != _lastHoverSpoken) return;
         if (LookForPrice(now, out _)) Say(_priceText, false);
         else if (now - _priceAnchorMs >= 1500)
         {
             _priceDone = true;
-            PluginLog.Write("No price found in the item's tooltip");
+            string seen = string.Join(" | ", LinkedTooltipLines(_priceElement, false, out _));
+            if (seen != _noPriceLogged) PluginLog.Write("No price found in the item's tooltip: " + seen);
+            _noPriceLogged = seen;
         }
     }
 
@@ -147,6 +154,8 @@ public partial class PoE1AccessCore
         var lines = LinkedTooltipLines(_priceElement, false, out _);
         var cost = PriceIn(lines);
         tooltip = lines.Count > 1;
+        if (tooltip) _gameTip = lines;
+        if (_tipIsYours) return false;
         if (cost.Count == 0) return false;
 
         _priceDone = true;
@@ -164,6 +173,35 @@ public partial class PoE1AccessCore
         _priceText = T("Price: ", "Precio: ") + string.Join(". ", parts);
         PluginLog.Write("Vendor " + _priceText + " after " + (now - _priceAnchorMs) + " ms");
         return true;
+    }
+
+    /// <summary>A flask's lines from the game's tooltip: what it does ("Recovers 360 Life over 3.50
+    /// Seconds"), what a use takes, the uses left, then the rest (its level, modifiers and how a
+    /// flask works). Null when the tooltip was not there. (Only the charges were read before
+    /// 26 Dec 2026.)</summary>
+    private List<string> FlaskLines(Entity item)
+    {
+        var c = GetComp<ExileCore.PoEMemory.Components.Charges>(item);
+        if (c == null || _gameTip == null || _gameTip.Count < 3 || item.Address != _priceItemAddr) return null;
+        var tip = _gameTip.ToList();
+        // Up to the price ("Cost:", "3x", ...), which is said with the name.
+        int cost = tip.FindIndex(l => Regex.IsMatch(l, @"^\d[\d,.]*\s*[x\u00D7]$"));
+        if (cost > 0) tip = tip.Take(cost - 1).ToList();
+        // Its name is said already (one line, or two for a named one).
+        string title = ItemTitle(item);
+        tip = tip.SkipWhile(l => title.IndexOf(l, StringComparison.OrdinalIgnoreCase) >= 0).ToList();
+        // "Consumes 10 of 32 Charges on use", then "Currently has 0 Charges": the second as uses left.
+        string per = Try(() => c.ChargesPerUse, 0).ToString(), max = Try(() => c.ChargesMax, 0).ToString();
+        int uses = tip.FindIndex(l => Regex.Matches(l, @"\d+").Select(m => m.Value).ToList() is var n && n.Count == 2 && n.Contains(per) && n.Contains(max));
+        string left = FlaskChargesText(item);
+        if (uses >= 0 && left.Length > 0)
+        {
+            if (uses + 1 < tip.Count) tip[uses + 1] = left; else tip.Add(left);
+        }
+        string whole = string.Join(" | ", _gameTip);
+        if (whole != _flaskLogged) PluginLog.Write("Flask tooltip: " + whole);
+        _flaskLogged = whole;
+        return tip;
     }
 
     /// <summary>The amounts and currencies of a tooltip's price: "1x" then "Orb of Transmutation".</summary>
