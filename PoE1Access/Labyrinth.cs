@@ -167,7 +167,7 @@ internal sealed partial class Navigator
         foreach (Entity e in Entities())
         {
             // Doors and levers: each change of their state is logged, to check what is read.
-            string st = ObjectState(e);
+            string st = LabObject(e) == LabKind.Trap ? "" : ObjectState(e);   // traps: TrapStrikes.cs (they filled half the log)
             if (st.Length > 0)
             {
                 long sid = Try(() => (long)e.Id, 0L);

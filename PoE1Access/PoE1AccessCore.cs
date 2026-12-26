@@ -849,7 +849,10 @@ public partial class PoE1AccessCore : BaseSettingsPlugin<PoE1AccessSettings>
         if (life == null) return;
         Check("Life", Try(() => life.CurHP, 0), Try(() => life.MaxHP, 0), true);
         Check("Mana", Try(() => life.CurMana, 0), Try(() => life.MaxMana, 0), false);
-        Check("Energy shield", Try(() => life.CurES, 0), Try(() => life.MaxES, 0), false);
+        // A sliver of energy shield (5 against 316 life) is gone at every touch: said 21 times in
+        // 20 minutes (20 Dec 2026). It counts from a tenth of your life.
+        int maxEs = Try(() => life.MaxES, 0);
+        Check("Energy shield", Try(() => life.CurES, 0), maxEs * 10 >= Try(() => life.MaxHP, 0) ? maxEs : 0, false);
 
         void Check(string name, int cur, int max, bool urgent)
         {
@@ -1981,6 +1984,17 @@ public partial class PoE1AccessCore : BaseSettingsPlugin<PoE1AccessSettings>
 
     private void AnnounceFocus(long addr, Element e, string path, string kind, string lead = "")
     {
+        // Not menus: the chat's jump-to-end button, the unspent points button, and chat lines or
+        // labels lighting up on the game screen. Each was read ("1 button", a stranger's chat
+        // line) and silenced navigation for 1.5 s in the middle of a trial (20 Dec 2026).
+        string hud = Try(() => UiText.Name(Mem, e), "") ?? "";
+        bool playing = !_escWasOpen && (_openPanels == null || _openPanels.Count == 0);
+        if (hud == "button_end" || hud == "available_points_button" ||
+            (playing && kind == "Highlight" && (path.StartsWith("root/1/6/") || path.StartsWith("root/1/24/"))))
+        {
+            PluginLog.Write(kind + " on the game screen, not a menu: [" + path + "] name=" + hud);
+            return;
+        }
         _lastFocusEventMs = _clock.ElapsedMilliseconds;
         // The Trade Market is read from the game's gamepad focus (Trade.cs): its own focus flags
         // would say the same control twice ("Pseudo", then "Stat Filters button").

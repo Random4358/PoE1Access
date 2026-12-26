@@ -345,6 +345,7 @@ internal sealed partial class Navigator
         _scanIndex = -1;
         _nearby.Clear();
         _seen = null;
+        ResetTraps();
     }
 
     // Walking speed in cells per second, smoothed (for turn prompts "half a second before").
@@ -384,6 +385,7 @@ internal sealed partial class Navigator
 
         if (uiBusy)
         {
+            _lastNavTickMs = now;
             StopLootLoops();
             // Silent in menus and dialogue (the guide keeps its target); start again quietly
             // afterwards, without announcing a turn that went stale meanwhile.
@@ -392,6 +394,12 @@ internal sealed partial class Navigator
             ResetPrompts();
             return;
         }
+
+        // Just after a loading screen the game's list still holds the area you left ("Spike trap,
+        // left. WorldItem, down right" on arriving in town, 20 Dec 2026): wait a moment.
+        if (now - _lastNavTickMs > 1000) _settleUntilMs = now + 1000;
+        _lastNavTickMs = now;
+        if (now < _settleUntilMs) return;
 
         if (radarOn && now >= _nextRadarMs)
         {
@@ -420,7 +428,7 @@ internal sealed partial class Navigator
         if (now >= _nextIconLogMs) { _nextIconLogMs = now + 3000; LogMinimapIcons(); }
     }
 
-    private long _nextIconLogMs;
+    private long _nextIconLogMs, _lastNavTickMs, _settleUntilMs;
 
     // ===================================================================
     // Enemies (Poe2Access): a growl for each enemy on screen, faster as it gets closer, with a
@@ -929,7 +937,9 @@ internal sealed partial class Navigator
             if (!due) continue;
 
             string dir = dist < 2.5f ? T("here", "aquí") : DirName(ScreenDir(p, g));
-            toSay.Add((dist, Describe(e, itemName) + ", " + dir, id));
+            string what = Describe(e, itemName);
+            if (cat == Cat.Items && what == "WorldItem") continue;   // its item is not read yet: next look
+            toSay.Add((dist, what + ", " + dir, id));
         }
 
         if (toSay.Count == 0 || now < _nextNearbySpeechMs) return;
@@ -1968,6 +1978,15 @@ internal sealed partial class Navigator
     private static string ObjectState(Entity e)
     {
         if (e == null || Try(() => e.Type, EntityType.Error) == EntityType.Monster) return "";
+        // A spike trap: "open" and "closed" said nothing of the danger. Its Transitionable is 2
+        // while the spikes are out.
+        if (LabObject(e) == LabKind.Trap)
+        {
+            if ((Try(() => e.Path, "") ?? "").IndexOf("Spike", StringComparison.OrdinalIgnoreCase) < 0) return "";
+            var tr = Try(() => e.GetComponent<Transitionable>(), null);
+            if (tr == null || tr.Address == 0) return "";
+            return Try(() => tr.Flag1, 1) >= 2 ? T(", spikes out", ", pinchos fuera") : T(", spikes in", ", pinchos dentro");
+        }
         var block = Try(() => e.GetComponent<TriggerableBlockage>(), null);
         if (block != null && block.Address != 0)
         {
@@ -2091,7 +2110,7 @@ internal sealed partial class Navigator
     private float _legStartLen;
     private bool _legPrompted;
     private Vector2 _saidAheadEnd = new Vector2(-9999, -9999);   // a leg already said with the short one before it
-    private const float ShortLegCells = 4f;
+    private const float ShortLegCells = 12f;   // four steps, about half a second's walk (legs under 5 cells are folded away)
     private string _lastPromptDir = "";
     private long _lastPromptMs;
     private long _offRouteSinceMs = -1;
@@ -2214,6 +2233,9 @@ internal sealed partial class Navigator
 
         Leg next = _guideLegs[k + 1];
         _legPrompted = true;
+        // The way you were just told, still the way after the route was worked out again: "Now
+        // down right, 51", then 35, 25, 16 and 7, under a second apart (20 Dec 2026).
+        if (next.Dir == _lastPromptDir && now - _lastPromptMs < 4000) return;
         // Already said with the short leg before it ("..., then up right, 23").
         if ((next.End - _saidAheadEnd).Length() <= 6f) return;
         // A short next leg (a step or two around a corner) and the one after it in one line: said

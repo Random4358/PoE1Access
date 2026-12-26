@@ -14,8 +14,8 @@ namespace PoE1Access;
 // (seen 18 Dec 2026: root/1/19 "You have died!" with "resurrect at checkpoint", and root/1/18
 // with "resurrect at checkpoint" and "resurrect in town"; ExileApi's ResurrectPanel pointer is
 // stale on this game version). As you die, the panels hidden then are noted; whichever shows in
-// the next seconds is read once, in the game's own words and language. If none shows within two
-// seconds, "You died" is said with the controls the button legend shows.
+// the next seconds is read once, in the game's own words and language. If none shows within
+// four seconds (it came 2.0 s after each of the four deaths of 20 Dec 2026), "You died" is said with the controls the button legend shows.
 public partial class PoE1AccessCore
 {
     private bool _deadNow, _deathSaid;
@@ -79,7 +79,7 @@ public partial class PoE1AccessCore
         }
 
         // Nothing readable came: say it plainly, with the controls on screen if there are any.
-        if (now - _diedAtMs >= 2000)
+        if (now - _diedAtMs >= 4000)
         {
             _deathSaid = true;
             string controls = _legendNow != null && _legendNow.Count > 0 ? ". " + string.Join(". ", _legendNow) : "";
