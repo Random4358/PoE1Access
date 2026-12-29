@@ -392,12 +392,13 @@ internal sealed partial class Navigator
             _radarPrimed = false;
             _cueQueue.Clear();
             ResetPrompts();
+            InDanger = false;
             return;
         }
 
         // Just after a loading screen the game's list still holds the area you left ("Spike trap,
         // left. WorldItem, down right" on arriving in town, 20 Dec 2026): wait a moment.
-        if (now - _lastNavTickMs > 1000) _settleUntilMs = now + 1000;
+        if (now - _lastNavTickMs > 1000) { _settleUntilMs = now + 1000; InDanger = false; }
         _lastNavTickMs = now;
         if (now < _settleUntilMs) return;
 
@@ -470,6 +471,8 @@ internal sealed partial class Navigator
             if (targeted == null && Try(() => e.GetComponent<Targetable>()?.isTargeted ?? false, false) && InSight(p, g)) targeted = e;
         }
 
+        TickDanger(near.Where(x => InSight(p, x.G)).Select(x => (x.G, x.Dist, x.Rarity)).ToList(), now);   // Fight.cs
+
         // Target: blips and the name when it lands on a new living enemy. With the target tone, the
         // blips only when it lands on something that matters (see TickTargetTone).
         long tid = targeted != null ? Try(() => (long)targeted.Id, -1L) : -1;
@@ -490,7 +493,7 @@ internal sealed partial class Navigator
                     // then "Sand Spitter, up left" 2 ms later, in the logs of 28 Nov 2026).
                     bool comingIntoView = AnnounceEnemies && (!_enemySeen.Contains(tid) ||
                         _intoViewSaidMs.TryGetValue(NameOf(targeted, null), out long sawMs) && now - sawMs < 2000);
-                    if (!comingIntoView && (named != _lastTargetName || now - _lastTargetNameMs > 2000))
+                    if (!comingIntoView && (named != _lastTargetName || now - _lastTargetNameMs > 2000) && !NamedLately(targeted, now))
                     {
                         int life = (int)Math.Round(Try(() => targeted.GetComponent<Life>().HPPercentage, 1f) * 100);
                         Tell(PoE1Access.News.EnemyNames, named + (life < 100 ? T($", {life} percent", $", {life} por ciento") : ""), true, true);
@@ -942,7 +945,8 @@ internal sealed partial class Navigator
             toSay.Add((dist, what + ", " + dir, id));
         }
 
-        if (toSay.Count == 0 || now < _nextNearbySpeechMs) return;
+        // In a fight things wait to be named until it is over (Fight.cs): they stay due.
+        if (toSay.Count == 0 || now < _nextNearbySpeechMs || InDanger) return;
 
         var batch = toSay.OrderBy(x => x.Dist).Take(4).ToList();
         foreach (var x in batch)
@@ -2105,17 +2109,18 @@ internal sealed partial class Navigator
     //  * "Now up, 5" about half a second before each turn, at your walking pace, never before
     //    half of the current leg has been walked;
     //  * if the way changes without a prompt (re-plan, a short-cut), the new leg is said;
-    //  * "Off the route" once when you are more than 8 cells from the route for 2 seconds.
+    //  * "Off the route" when the way left has grown by five steps.
     private Vector2 _legEnd = new Vector2(-1, -1);
     private float _legStartLen;
     private bool _legPrompted;
     private Vector2 _saidAheadEnd = new Vector2(-9999, -9999);   // a leg already said with the short one before it
     private const float ShortLegCells = 12f;   // four steps, about half a second's walk (legs under 5 cells are folded away)
     private string _lastPromptDir = "";
+    private Vector2 _lastPromptWay;
     private long _lastPromptMs;
-    private long _offRouteSinceMs = -1;
-    private bool _offRouteSaid;
-    private const float OffRouteCells = 8f;
+    private float _leastLeft = float.MaxValue;     // the shortest the way left has been
+    private float _mostLeft;                       // the longest since then
+    private const float WrongWayCells = 15f;       // five steps
 
     private void ResetPrompts()
     {
@@ -2123,90 +2128,127 @@ internal sealed partial class Navigator
         _legPrompted = false;
         _saidAheadEnd = new Vector2(-9999, -9999);
         _lastPromptDir = "";
-        _offRouteSinceMs = -1;
-        _offRouteSaid = false;
+        _lastPromptWay = Vector2.Zero;
+        _leastLeft = float.MaxValue;
+        _mostLeft = 0;
     }
 
-    // The route as legs: stretches that go one screen direction. Sampled every 4 cells; legs
-    // shorter than 5 cells are folded into the one before, so staircase steps do not count as
-    // turns. A leg's end is a fixed place on the ground, so a turn is announced once.
+    // The route as legs: stretches that go one way. The route is first drawn with as few straight
+    // lines as stay within a step of it, so the small steps of a slanting way or a bend around
+    // a corner are not turns; a stretch turning less than 30 degrees, or shorter than three
+    // steps, belongs to the one before. A leg's end is a fixed place on the ground, so a turn is
+    // announced once. (Until 29 Dec 2026 the route was cut every 4 cells and each piece named:
+    // a way between "up" and "up left" gave "Now up left, 1", "Now up, 7", "Now up left, 3"; of
+    // 3,295 turns said in the logs, 1,206 came less than a second after the one before.)
     private sealed class Leg
     {
         public string Dir;
-        public Vector2 End;
+        public Vector2 Way;      // the same, as a unit vector on the screen
+        public Vector2 Start, End;
         public int EndIdx;
         public float Len;
     }
+
+    private const float LegSlack = 3f;        // cells a straight line may lie from the route
+    private const float LegMin = 9f;          // three steps
+    private const float SameWay = 0.866f;     // within 30 degrees
 
     private List<Leg> BuildLegs(List<(int X, int Y)> path)
     {
         var legs = new List<Leg>();
         if (path == null || path.Count < 2) return legs;
+        var keep = new List<int> { 0 };
+        Straighten(path, 0, path.Count - 1, keep);
 
-        const int sample = 4;
-        int prev = 0;
-        for (int i = sample; ; i += sample)
+        Leg Make(Vector2 from, Vector2 to, int endIdx, float len)
         {
-            int cur = Math.Min(i, path.Count - 1);
-            var a = new Vector2(path[prev].X, path[prev].Y);
-            var b = new Vector2(path[cur].X, path[cur].Y);
-            string dir = DirName(ScreenDir(a, b));
-            float len = (b - a).Length();
-
-            if (legs.Count > 0 && legs[legs.Count - 1].Dir == dir)
-            {
-                var last = legs[legs.Count - 1];
-                last.End = b; last.EndIdx = cur; last.Len += len;
-            }
-            else legs.Add(new Leg { Dir = dir, End = b, EndIdx = cur, Len = len });
-
-            prev = cur;
-            if (cur == path.Count - 1) break;
+            Vector2 way = ScreenDir(from, to);
+            return new Leg { Dir = DirName(way), Way = way, Start = from, End = to, EndIdx = endIdx, Len = len };
         }
-
-        // Fold short legs into the previous one, then merge neighbours that now match.
-        var folded = new List<Leg>();
-        foreach (var leg in legs)
+        for (int i = 1; i < keep.Count; i++)
         {
-            if (folded.Count > 0 && (leg.Len < 5f || folded[folded.Count - 1].Dir == leg.Dir))
-            {
-                var last = folded[folded.Count - 1];
-                last.End = leg.End; last.EndIdx = leg.EndIdx; last.Len += leg.Len;
-            }
-            else folded.Add(leg);
+            var a = new Vector2(path[keep[i - 1]].X, path[keep[i - 1]].Y);
+            var b = new Vector2(path[keep[i]].X, path[keep[i]].Y);
+            legs.Add(Make(a, b, keep[i], (b - a).Length()));
         }
-        return folded;
+        // The smallest stretch goes into a neighbour first, until every turn left is a real one.
+        while (legs.Count > 1)
+        {
+            int join = -1;
+            float least = float.MaxValue;
+            for (int i = 0; i < legs.Count; i++)
+                if (legs[i].Len < LegMin && legs[i].Len < least) { least = legs[i].Len; join = i; }
+            if (join > 0 && (join == legs.Count - 1 || Vector2.Dot(legs[join - 1].Way, legs[join].Way) >= Vector2.Dot(legs[join].Way, legs[join + 1].Way))) join--;
+            if (join < 0)
+                for (int i = 0; i + 1 < legs.Count && join < 0; i++)
+                    if (legs[i].Dir == legs[i + 1].Dir || Vector2.Dot(legs[i].Way, legs[i + 1].Way) > SameWay) join = i;
+            if (join < 0) break;
+            legs[join] = Make(legs[join].Start, legs[join + 1].End, legs[join + 1].EndIdx, legs[join].Len + legs[join + 1].Len);
+            legs.RemoveAt(join + 1);
+        }
+        return legs;
+    }
+
+    // The points of the route its straight lines need (Douglas and Peucker), without the first.
+    private static void Straighten(List<(int X, int Y)> path, int from, int to, List<int> keep)
+    {
+        var stack = new Stack<(int, int)>();
+        stack.Push((from, to));
+        while (stack.Count > 0)
+        {
+            var (s, e) = stack.Pop();
+            var a = new Vector2(path[s].X, path[s].Y);
+            Vector2 d = new Vector2(path[e].X, path[e].Y) - a;
+            float len = d.Length(), worst = 0;
+            int at = -1;
+            for (int i = s + 1; i < e; i++)
+            {
+                Vector2 v = new Vector2(path[i].X, path[i].Y) - a;
+                float off = len < 0.5f ? v.Length() : Math.Abs(v.X * d.Y - v.Y * d.X) / len;
+                if (off > worst) { worst = off; at = i; }
+            }
+            if (at < 0 || worst <= LegSlack) { keep.Add(e); continue; }
+            stack.Push((at, e));
+            stack.Push((s, at));
+        }
     }
 
     private List<Leg> _guideLegs;
 
-    private void RoutePrompt(long now, Vector2 p, int nearest, float offRoute)
+    private void RoutePrompt(long now, Vector2 p, int nearest)
     {
         if (_guideLegs == null || _guideLegs.Count == 0) return;
+        if (InDanger) { _turnsWaited = true; ResetPrompts(); return; }   // Fight.cs
 
         // The leg you are on: the first whose end lies ahead of your place on the route.
         int k = _guideLegs.FindIndex(l => l.EndIdx > nearest);
         if (k < 0) return;
         Leg leg = _guideLegs[k];
 
-        // Off the route.
-        if (offRoute > OffRouteCells)
-        {
-            if (_offRouteSinceMs < 0) _offRouteSinceMs = now;
-            if (!_offRouteSaid && now - _offRouteSinceMs >= 2000)
-            {
-                _offRouteSaid = true;
-                {
-                    string back = DirName(ScreenDir(p, new Vector2(_guidePath[nearest].X, _guidePath[nearest].Y)));
-                    _say(T($"Off the route. Go {back}", $"Fuera de la ruta. Ve {back}"));
-                }
-                _lastPromptMs = now;
-            }
-            return;
-        }
-        if (offRoute < OffRouteCells / 2) { _offRouteSinceMs = -1; _offRouteSaid = false; }
-
         float toTurn = PathLength(_guidePath.GetRange(nearest, leg.EndIdx - nearest + 1));
+
+        // Off the route: the way left is five steps longer than it has been. (The route is worked
+        // out anew from your feet every 0.7 s, so the distance from it, which was asked before,
+        // never grew: the line was not said once in 190 guides.) A target that walks is let be.
+        float left = PathLength(_guidePath, nearest);
+        _mostLeft = Math.Max(_mostLeft, left);
+        // Nearer, or turned round and a step on the way back: counted from here.
+        if (left < _leastLeft || left < _mostLeft - CellsPerStep) _leastLeft = _mostLeft = left;
+        else if (left > _leastLeft + WrongWayCells && now - _lastPromptMs > 2000)
+        {
+            _leastLeft = _mostLeft = left;   // again only after five steps more
+            if (_guideCat != Cat.Enemies && _guideCat != Cat.Players)
+            {
+                _say(T($"Off the route. Go {leg.Dir}", $"Fuera de la ruta. Ve {leg.Dir}"));
+                _legEnd = leg.End;
+                _legStartLen = toTurn;
+                _legPrompted = false;
+                _lastPromptDir = leg.Dir;
+                _lastPromptWay = leg.Way;
+                _lastPromptMs = now;
+                return;
+            }
+        }
 
         // A different leg than before (passed a turn, or the route was re-planned).
         if ((leg.End - _legEnd).Length() > 6f)
@@ -2216,12 +2258,29 @@ internal sealed partial class Navigator
             _legStartLen = toTurn;
             _legPrompted = false;
 
-            if (first) _lastPromptDir = leg.Dir;
-            else if (leg.Dir != _lastPromptDir && now - _lastPromptMs > 1500 && toTurn >= 4f)
+            if (first)
+            {
+                _lastPromptDir = leg.Dir;
+                _lastPromptWay = leg.Way;
+                // After a fight, the way on from where it left you.
+                if (_turnsWaited && toTurn >= LegMin)
+                {
+                    _say(T($"Now {leg.Dir}, {Steps(toTurn)}", $"Ahora {leg.Dir}, {Steps(toTurn)}"));
+                    _lastPromptMs = now;
+                }
+                _turnsWaited = false;
+            }
+        }
+        // The way is now another than the one last told (the turn was passed unannounced, or the
+        // route worked out anew): said once it is clearly another and worth three steps.
+        if (!_legPrompted && _lastPromptWay != Vector2.Zero && leg.Dir != _lastPromptDir && Vector2.Dot(leg.Way, _lastPromptWay) < SameWay &&
+            now - _lastPromptMs > 1500 && toTurn >= LegMin)
+        {
             {
                 // Not announced before the turn: say it now.
                 _say(T($"Now {leg.Dir}, {Steps(toTurn)}", $"Ahora {leg.Dir}, {Steps(toTurn)}"));
                 _lastPromptDir = leg.Dir;
+                _lastPromptWay = leg.Way;
                 _lastPromptMs = now;
             }
         }
@@ -2235,7 +2294,7 @@ internal sealed partial class Navigator
         _legPrompted = true;
         // The way you were just told, still the way after the route was worked out again: "Now
         // down right, 51", then 35, 25, 16 and 7, under a second apart (20 Dec 2026).
-        if (next.Dir == _lastPromptDir && now - _lastPromptMs < 4000) return;
+        if (now - _lastPromptMs < 4000 && (next.Dir == _lastPromptDir || Vector2.Dot(next.Way, _lastPromptWay) > SameWay)) return;
         // Already said with the short leg before it ("..., then up right, 23").
         if ((next.End - _saidAheadEnd).Length() <= 6f) return;
         // A short next leg (a step or two around a corner) and the one after it in one line: said
@@ -2248,11 +2307,13 @@ internal sealed partial class Navigator
             _say(T($"Now {next.Dir}, {Steps(next.Len)}, then {after.Dir}, {Steps(after.Len)}",
                    $"Ahora {next.Dir}, {Steps(next.Len)}, luego {after.Dir}, {Steps(after.Len)}"));
             _lastPromptDir = after.Dir;
+            _lastPromptWay = after.Way;
             _lastPromptMs = now;
             return;
         }
         _say(T($"Now {next.Dir}, {Steps(next.Len)}", $"Ahora {next.Dir}, {Steps(next.Len)}"));
         _lastPromptDir = next.Dir;
+        _lastPromptWay = next.Way;
         _lastPromptMs = now;
     }
 
@@ -2279,6 +2340,7 @@ internal sealed partial class Navigator
         _guidePath = null;
         _guidePathMs = 0;
         ResetPrompts();
+        _turnsWaited = false;
         if (silent) return;
         Vector2 p = PlayerGrid();
         _say(T($"Guiding to {_guideName}, {RouteText(p, _guideLastPos)}", $"Guiando a {_guideName}, {RouteText(p, _guideLastPos)}"));
@@ -2341,7 +2403,7 @@ internal sealed partial class Navigator
             }
             (aim, _) = NextLeg(p, _guidePath, nearest);
             remaining = PathLength(_guidePath, nearest);
-            if (RoutePrompts) RoutePrompt(now, p, nearest, (float)Math.Sqrt(best));
+            if (RoutePrompts) RoutePrompt(now, p, nearest);
         }
         else
         {

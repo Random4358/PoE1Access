@@ -92,6 +92,7 @@ public partial class PoE1AccessCore
                 Sw(T("Name enemies coming into view", "Nombrar a los enemigos que aparecen a la vista"), Settings.AnnounceEnemies),
                 Sw(T("Say which way enemies are", "Decir en qué dirección están los enemigos"), Settings.EnemyDirections),
                 Sw(T("Name the targeted enemy", "Nombrar al enemigo apuntado"), Settings.AnnounceTarget),
+                Sw(T("In a fight, say only what the fight needs", "En combate, decir solo lo que el combate necesita"), Settings.QuietFights),
                 Sw(T("Life, mana and shield warnings", "Avisos de vida, maná y escudo"), Settings.AnnounceResources),
                 Sw(T("Name things you walk up to", "Nombrar lo que tienes cerca al acercarte"), Settings.AnnounceNearby),
                 Sw(T("Turn prompts while guiding", "Avisos de giro durante la guía"), Settings.RoutePrompts),

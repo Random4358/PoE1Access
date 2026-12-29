@@ -531,6 +531,7 @@ public partial class PoE1AccessCore : BaseSettingsPlugin<PoE1AccessSettings>
                 _nav.TargetTone = Settings.TargetTone.Value;
                 _nav.ReviverAlerts = Settings.ReviverAlerts.Value;
                 _nav.AnnounceTarget = Settings.AnnounceTarget.Value;
+                _nav.QuietFights = Settings.QuietFights.Value;
                 _nav.FollowLootFilter = Settings.FollowLootFilter.Value;
                 _nav.ExploreMode = Settings.ExploreMode.Value;
                 _nav.GuideWithoutConfirming = Settings.GuideWithoutConfirming.Value;
@@ -771,7 +772,9 @@ public partial class PoE1AccessCore : BaseSettingsPlugin<PoE1AccessSettings>
 
         static int Pct(int cur, int max) => max > 0 ? (int)Math.Round(100.0 * cur / max) : 0;
         var parts = new List<string>();
-        string level = LevelText();
+        // In a fight only what it needs, your life first (Fight.cs).
+        bool fight = _nav != null && _nav.InDanger;
+        string level = fight ? "" : LevelText();
         if (level.Length > 0) parts.Add(level);
         int lifePct = Pct(life.CurHP, life.MaxHP), manaPct = Pct(life.CurMana, life.MaxMana);
         parts.AddRange(new[]
@@ -797,6 +800,14 @@ public partial class PoE1AccessCore : BaseSettingsPlugin<PoE1AccessSettings>
                     parts.Add(uses == 1 ? T($"{flaskName}, {uses} use", $"{flaskName}, {uses} uso") : T($"{flaskName}, {uses} uses", $"{flaskName}, {uses} usos"));
                 }
             }
+
+        if (fight)
+        {
+            string around = Try(() => _nav.EnemiesAround(), "") ?? "";
+            if (around.Length > 0) parts.Insert(1, around);   // right after your life
+            Say(JoinSpeech(parts), true);
+            return;
+        }
 
         int gold = Try(() => GameController.IngameState.ServerData.Gold, -1);
         if (gold > 0) parts.Add(T($"Gold {gold}", $"Oro {gold}"));
@@ -872,7 +883,7 @@ public partial class PoE1AccessCore : BaseSettingsPlugin<PoE1AccessSettings>
                 {
                     // "Life 25 percent": always one of the three lines, so "below" said nothing more.
                     int line = (step + 1) * 25;
-                    SayNews(News.LifeAndMana, name == "Life" ? T($"Life {line} percent", $"Vida {line} por ciento")
+                    SayNews(News.LifeAndMana, name == "Life" ? T($"Life {line} percent", $"Vida {line} por ciento") + (step <= 1 ? EmptyFlasksNote() : "")
                         : name == "Mana" ? T($"Mana {line} percent", $"Maná {line} por ciento")
                         : T($"Energy shield {line} percent", $"Escudo de energía {line} por ciento"), urgent && step <= 1);
                 }

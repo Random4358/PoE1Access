@@ -48,6 +48,7 @@ public partial class PoE1AccessCore
     {
         if (string.IsNullOrWhiteSpace(text)) return;
         int level = Try(() => NewsLevel(kind).Value, 0);
+        if (kind == News.StatusEnds && _nav != null && _nav.InDanger) level = 0;   // Fight.cs
         bool interrupt = level >= 2 || (level == 1 && urgent);
         long now = _clock.ElapsedMilliseconds;
         if (now < _holdUntilMs) interrupt = false;   // a line that cannot be cut off is being said

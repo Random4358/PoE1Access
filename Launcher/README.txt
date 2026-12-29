@@ -67,6 +67,19 @@ Enemies, and one that runs out of view stays listed for 30 seconds where you las
 ("Brittle Cleric, reviver, last seen"). Settings: EnemySounds, EnemyVolume, AnnounceEnemies,
 EnemyDirections, TargetTone, ReviverAlerts, CrosshairBeep, AnnounceTarget.
 
+IN A FIGHT (NOT TESTED IN THE GAME YET)
+While an enemy in sight is within six steps, or you were just hurt, the mod says only what the
+fight needs: the guide's turns wait (its chime goes on, and the way is said again afterwards),
+things nearby are named once the fight is over, an ordinary monster's name is not repeated for 8
+seconds, and the end of a harmful state no longer cuts in. A life warning adds "life flasks empty"
+when no life flask has a use left. Double tap L3 in a fight says your life first, then the enemies
+by side and the clearest way out ("Life 40 percent. 5 enemies: right 3, up 2. Clear: down left"),
+then mana, energy shield and flasks. "In a fight, say only what the fight needs" in the F3 menu
+turns this off.
+
+The guide's directions name only real turns: a slanting way or a small bend is no longer a turn.
+Walk five steps the wrong way and it says "Off the route. Go left" (not tested in the game yet).
+
 WARNING
 This is an unofficial tool. It reads the game's memory through Exile API, but never changes it
 and never presses anything for you. Grinding Gear Games has not approved it: use it at your own
@@ -244,7 +257,7 @@ In game (controller, L3 = left stick click / keyboard):
   "your quest leads there")
 - Hold L3 + right stick left or right / Home, End: previous or next thing, nearest first
 - Tap L3 / Insert: where the chosen thing is now
-- Double tap L3 / F1: level and how far you are to the next, life, mana, energy shield, area,
+- Double tap L3 / F1 (in a fight: life, enemies by side, the clear way out, flasks): level and how far you are to the next, life, mana, energy shield, area,
   how much you have explored, and the area's description (its size, how open it is, where you
   are in it, its waypoint and where it leads; also said the first time you enter an area)
 - On the character sheet, hold L3 + right stick: up and down for each stat, left and right for
