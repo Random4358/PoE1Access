@@ -56,6 +56,8 @@ public partial class PoE1AccessCore
                 if (names.Count > 0) { Navigator.MonsterModNames = names; PluginLog.Write("Modifier names: " + names.Count + " (background)"); }
             }
             catch (Exception ex) { PluginLog.Write("Modifier names not loaded in the background: " + ex.Message); }
+            // Too early for the game's file list: the first gem reached tries again.
+            if (!LoadGemData()) _gemDataFailed = false;
             _warmupDone = true;
         });
     }

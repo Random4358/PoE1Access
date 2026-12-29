@@ -32,7 +32,7 @@ public partial class PoE1AccessCore
                           Dictionary<string, (long Addr, string Title)> equippedBefore, Dictionary<string, (long, string)> equippedNow, long now)
     {
         var bag = Slots(server, InventorySlotE.MainInventory1)
-            .Select(s => new BagItem(s.Item.Address, ItemTitle(s.Item, false), StackOf(s.Item), s.PosX + 1, s.PosY + 1))
+            .Select(s => new BagItem(s.Item.Address, KeptTitle(s.Item, false), StackOf(s.Item), s.PosX + 1, s.PosY + 1))
             .OrderBy(b => b.Row).ThenBy(b => b.Col).ToList();
 
         // Which windows are open: the stash, or another window than the character's own panels

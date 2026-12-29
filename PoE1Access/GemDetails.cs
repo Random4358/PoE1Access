@@ -30,8 +30,9 @@ public partial class PoE1AccessCore
     }
 
     private DatFile _statSets, _statSetsPerLevel;
-    private Dictionary<(long Set, int Level), long> _statSetLevels;
+    private volatile Dictionary<(long Set, int Level), long> _statSetLevels;
     private bool _gemDataFailed;
+    private readonly object _gemDataLock = new object();
 
     private DatFile OpenDat(string name)
     {
@@ -42,7 +43,15 @@ public partial class PoE1AccessCore
         return f.Count > 0 && f.Length > 0 ? f : null;
     }
 
+    // Read ahead in the background at the start (GameFilesWarmup.cs): the first gem reached
+    // waited half a second for its 80,000 rows. A gem reached before that is done waits for the rest.
     private bool LoadGemData()
+    {
+        if (_statSetLevels != null) return true;
+        lock (_gemDataLock) return LoadGemRows();
+    }
+
+    private bool LoadGemRows()
     {
         if (_statSetLevels != null) return true;
         if (_gemDataFailed) return false;

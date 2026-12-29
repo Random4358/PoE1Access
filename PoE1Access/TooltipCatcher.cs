@@ -120,6 +120,10 @@ public partial class PoE1AccessCore
         }
 
         if (texts.Count == 0 || texts.Count > 30) return;
+        // All 16 this found between 29 November and 26 December 2026 were something else: names on
+        // the ground, a friends list, "GAME PAUSED", the button prompts. Real tooltips are linked to
+        // the selected thing (above), so here only a few lines with a sentence among them count.
+        if (texts.Count > 6 || !texts.Any(t => t.Split(' ').Length >= 5 && ".!?".IndexOf(t[t.Length - 1]) >= 0)) return;
         string sig = string.Join("|", texts);
         if (sig != _tipPendingSig) { _tipPendingSig = sig; _tipPendingMs = now; return; }
         // It fills in over a moment: said once it has stayed the same for a scan.

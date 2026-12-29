@@ -95,6 +95,34 @@ public partial class PoE1AccessCore
         return title;
     }
 
+    // The same for the checks that name every worn and carried item several times a second (they
+    // took 0.12 s on average, 20 December log): a name is kept with its item for five seconds,
+    // and up to four old ones are read again at each check (five checks a second: enough for a
+    // full bag and all worn gear, so none is left out). An item that was not there at the last
+    // check is always read: the game may have put it where another one was. The stack's size is
+    // always read.
+    private readonly Dictionary<long, (string Title, string Path, long Ms, long Check)> _titleKept = new Dictionary<long, (string, string, long, long)>();
+    private int _titleReads;
+    private long _titleCheck;
+
+    private string KeptTitle(Entity item, bool withStack = true)
+    {
+        long now = _clock.ElapsedMilliseconds;
+        string path = Try(() => item.Path, "") ?? "";
+        if (!_titleKept.TryGetValue(item.Address, out var kept) || KeptTitleOld(kept.Path != path, kept.Check, now - kept.Ms))
+        {
+            if (_titleKept.Count > 400) _titleKept.Clear();
+            kept = (ItemTitle(item, false), path, now, _titleCheck);
+        }
+        kept.Check = _titleCheck;
+        _titleKept[item.Address] = kept;
+        int size = withStack ? Try(() => GetComp<StackComp>(item)?.Size ?? 0, 0) : 0;
+        return size > 1 ? kept.Title + ", " + size : kept.Title;
+    }
+
+    private bool KeptTitleOld(bool otherItem, long lastCheck, long ageMs) =>
+        otherItem || lastCheck < _titleCheck - 1 || ageMs > 5000 && _titleReads-- > 0;
+
     // Gear, flasks and jewels by the game's item class, as a player would name them; currency,
     // gems, maps and the rest are left to their names and their own lines.
     private static readonly Dictionary<string, (string En, string Es)> ItemKinds = new Dictionary<string, (string, string)>(StringComparer.OrdinalIgnoreCase)
@@ -847,6 +875,8 @@ public partial class PoE1AccessCore
             _flaskUses.Clear();
         }
 
+        _titleReads = 4;
+        _titleCheck++;
         // Worn gear by slot.
         var equipped = new Dictionary<string, (long, string)>();
         var flaskUses = new Dictionary<string, (int Uses, string Title)>();
@@ -854,7 +884,7 @@ public partial class PoE1AccessCore
             foreach (var s in Slots(server, slot))
             {
                 string key = slot == InventorySlotE.Flask1 ? label + " " + (s.PosX + 1) : label;
-                string title = ItemTitle(s.Item);
+                string title = KeptTitle(s.Item);
                 equipped[key] = (s.Item.Address, title);
                 if (slot == InventorySlotE.Flask1) flaskUses[key] = (FlaskUses(s.Item), title);
             }
