@@ -101,6 +101,14 @@ public partial class PoE1AccessCore
         foreach (long gone in _windowStates.Where(kv => now - kv.Value.SeenMs > 700).Select(kv => kv.Key).ToList()) _windowStates.Remove(gone);
     }
 
+    private static readonly GameWord UnstackWord = new("Unstack", "ConsoleActionUnstack");
+
+    /// <summary>The numbers of the box that splits a stack, as shown; null for any other window. It
+    /// holds numbers only (seen 29 Dec 2026: "1", "1" for a stack of two).</summary>
+    private string SplitNumbers(OpenWindow w) =>
+        w.Lines.Count is >= 1 and <= 3 && w.Lines.All(l => l.Text.All(c => char.IsDigit(c) || " /,.".IndexOf(c) >= 0)) && _legendNow.Any(l => EndsWithGameWord(l, UnstackWord))
+            ? string.Join(", ", w.Lines.Select(l => l.Text).Distinct()) : null;
+
     private bool CursorIn(long window)
     {
         if (_cursorLast < 0x10000 || _cursorLast > 0x7FFF_FFFF_FFFF) return false;
@@ -120,6 +128,7 @@ public partial class PoE1AccessCore
         s.Own = titled.Any(t => OwnWindows.Any(o => IsGameWord(t, o)));
         foreach (var l in w.Lines) s.Said.Add(DigitsHidden(l.Text));
         if (SalePart(w) != null) s.Own = true;   // Selling.cs
+        if (SplitNumbers(w) is string split) { s.Lines["split"] = (split, now, split, 0); PluginLog.Write("Split box: " + split); Say(T($"Splitting the stack: {split}", $"Dividiendo el montón: {split}"), false); return; }
         if (s.Own) return;
 
         string title = TitleOf(w, out string[] help);
@@ -160,6 +169,12 @@ public partial class PoE1AccessCore
             }
         if (errors.Count == 0) s.Lines.Remove("error");
         if (s.Own) return;
+        if (s.Lines.TryGetValue("split", out var number))
+        {
+            string shown = SplitNumbers(w);
+            if (shown != null && shown != number.Text) { s.Lines["split"] = (shown, now, shown, 0); Say(shown, true); }
+            return;
+        }
 
         // New sentences: a few; many at once are a new page or a list.
         var fresh = Sentences(w).Where(t => !s.Said.Contains(DigitsHidden(t))).ToList();

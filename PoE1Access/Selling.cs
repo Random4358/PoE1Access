@@ -32,7 +32,6 @@ public partial class PoE1AccessCore
         public string Title = "", Who = "";   // "Nessa's Offer", "Nessa"
         public bool Vendor;                   // not a player
         public List<string> Give = new List<string>(), Get = new List<string>();
-        public HashSet<long> GiveAddr = new HashSet<long>();
         public string Sig => string.Join("|", Give) + " > " + string.Join("|", Get);
     }
 
@@ -75,7 +74,6 @@ public partial class PoE1AccessCore
         if (grids != _saleGridsLogged) { _saleGridsLogged = grids; PluginLog.Write("Sale grids: " + (grids.Length > 400 ? grids.Substring(0, 400) : grids)); }
         sale.Get = Counted(get);
         sale.Give = give.Select(i => SaleName(i, StackOf(i))).ToList();
-        foreach (var i in give) sale.GiveAddr.Add(i.Address);
         return sale;
     }
 
@@ -131,6 +129,7 @@ public partial class PoE1AccessCore
         {
             _sale = sale;
             _saleSigLast = sale.Sig;
+            _saleCells.Clear();
             PluginLog.Write("Sale opened: " + sale.Title + " (" + sale.Who + ", " + (sale.Vendor ? "vendor" : "player") + ") at " + w.FullPath);
             string text = sale.Vendor ? T($"Selling to {sale.Who}", $"Vendiendo a {sale.Who}") : T($"Trading with {sale.Who}", $"Comerciando con {sale.Who}");
             if (sale.Give.Count > 0 || sale.Get.Count > 0) text += ". " + SaleSummary(sale);
@@ -153,8 +152,9 @@ public partial class PoE1AccessCore
         _saleSigLast = sig;
         if (!same || sig == _sale.Sig) return;
         string news = SaleNews(_sale.Give, sale.Give, sale.Title, sale.Get);
+        SaleCells(_saleCells, _bagCell, _sale.Give, sale.Give);
         _sale = sale;
-        PluginLog.Write("Sale: " + sig);
+        PluginLog.Write("Sale: " + sig + " (cells " + string.Join(", ", _saleCells.Select(c => c.Name + " " + c.Col + "/" + c.Row)) + ")");
         Say(news, true);
     }
 
@@ -181,6 +181,25 @@ public partial class PoE1AccessCore
 
     private static string InSaleWords => ", " + T("in the sale", "en la venta");
 
+    // The window holds copies of your items, at addresses of their own (29 Dec 2026), so a bag item
+    // in the sale is known by its cell: the one selected when its name came into the sale.
+    private readonly List<(string Name, int Col, int Row)> _saleCells = new List<(string, int, int)>();
+    private (string Name, int Col, int Row) _bagCell;   // the bag item last selected
+
+    /// <summary>Keeps the cells in step with the sale: the item selected is the one put in or taken out.</summary>
+    private static void SaleCells(List<(string Name, int Col, int Row)> cells, (string Name, int Col, int Row) selected, List<string> was, List<string> give)
+    {
+        var added = give.ToList(); foreach (string x in was) added.Remove(x);
+        var gone = was.ToList(); foreach (string x in give) gone.Remove(x);
+        foreach (string x in added) if (x == selected.Name && !cells.Contains(selected)) cells.Add(selected);
+        foreach (string x in gone)
+            if (!(x == selected.Name && cells.Remove(selected)))
+            {
+                int i = cells.FindIndex(c => c.Name == x);
+                if (i >= 0) cells.RemoveAt(i);
+            }
+    }
+
     /// <summary>A bag item that is in the open sale.</summary>
-    private bool InSale(Entity item) => _sale != null && item != null && _sale.GiveAddr.Contains(item.Address);
+    private bool InSale(Entity item, int col, int row) => _sale != null && _saleCells.Contains((SaleName(item, StackOf(item)), col, row));
 }

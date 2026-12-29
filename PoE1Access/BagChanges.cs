@@ -73,7 +73,8 @@ public partial class PoE1AccessCore
             if (i < 0) i = left.FindIndex(o => o.Name == b.Name && o.Col == b.Col && o.Row == b.Row);
             if (i < 0) i = left.FindIndex(o => o.Name == b.Name && !bag.Any(n => n.Addr == o.Addr));
             // The same cell with a new name: identified or crafted in place, not a new item.
-            if (i < 0) i = left.FindIndex(o => o.Col == b.Col && o.Row == b.Row && !bag.Any(n => n.Addr == o.Addr));
+            // After a sale it is what you were paid, in the cell of what you sold.
+            if (i < 0 && !SoldRecently(now)) i = left.FindIndex(o => o.Col == b.Col && o.Row == b.Row && !bag.Any(n => n.Addr == o.Addr));
             if (i >= 0) { pairs.Add((left[i], b)); left.RemoveAt(i); }
             else added.Add(b);
         }
@@ -124,6 +125,16 @@ public partial class PoE1AccessCore
                 int col = now2.Col, row = now2.Row;
                 say.Add(T($"Moved: {name}, column {col}, row {row}", $"Movido: {name}, columna {col}, fila {row}"));
             }
+        }
+        // A sale: what went and what came, in two lines (the offer was said before).
+        if (SoldRecently(now) && removed.Count > 0)
+        {
+            string sold = string.Join(", ", removed.Select(b => b.Stack > 1 ? b.Stack + " " + NameOnly(b.Name) : NameOnly(b.Name)));
+            string got = string.Join(", ", added.Select(b => (Name: NameOnly(b.Name), N: b.Stack)).Concat(pairs.Where(p => p.Is.Stack > p.Was.Stack).Select(p => (Name: NameOnly(p.Is.Name), N: p.Is.Stack - p.Was.Stack)))
+                                              .GroupBy(x => x.Name).Select(g => g.Sum(x => x.N) > 1 ? g.Sum(x => x.N) + " " + g.Key : g.Key));
+            say.Clear();
+            say.Add(T($"Sold: {sold}", $"Vendido: {sold}"));
+            if (got.Length > 0) say.Add(T($"Received: {got}", $"Recibido: {got}"));
         }
         if (say.Count == 0) return;
         PluginLog.Write("Bag change (panels: " + string.Join(", ", panels) + "; legend: " + string.Join(", ", _legendNow) + "): " + string.Join(" | ", say));

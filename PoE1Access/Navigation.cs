@@ -1654,7 +1654,7 @@ internal sealed partial class Navigator
     private List<ScanItem> List(Cat cat, Vector2 p)
     {
         if (cat == Cat.Unexplored) return UnexploredList(p);
-        if (cat == Cat.Explored) return ExploredList(p);
+        if (cat == Cat.Explored) return NothingUnexplored(p) ? ExploredList(p) : new List<ScanItem>();
         if (cat == Cat.Death) return DeathList();
         var list = Entities().Where(e => Category(e) == cat && !IsMe(e));
         if (cat == Cat.Enemies) list = list.Where(OnScreen);   // only what a sighted player sees

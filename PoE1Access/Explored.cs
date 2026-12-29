@@ -21,6 +21,11 @@ internal sealed partial class Navigator
     private Vector2 _exploredCachePos;
     private long _exploredArea;
 
+    /// <summary>Listed only once no unexplored ground is left (asked for 29 Dec 2026). Not while the
+    /// map is not read yet, or you stand where it is not known: the list is empty then too.</summary>
+    private bool NothingUnexplored(Vector2 p) =>
+        _grid != null && _seen != null && (Passable((int)p.X, (int)p.Y) || NearestPassable((int)p.X, (int)p.Y, 4) != null) && UnexploredList(p).Count == 0;
+
     private List<ScanItem> ExploredList(Vector2 p)
     {
         long now = Environment.TickCount64;

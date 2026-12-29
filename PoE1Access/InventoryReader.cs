@@ -523,6 +523,14 @@ public partial class PoE1AccessCore
         _tipElement = hover;
 
         var (place, label, col, row) = Locate(item);
+        // Put into a sale, the item is rebuilt and for a moment not in the bag's list (Selling.cs).
+        if (_sale != null)
+        {
+            string saleName = SaleName(item, StackOf(item));
+            if (place == ItemPlace.Bag) _bagCell = (saleName, col, row);
+            else if (place == ItemPlace.None && saleName == _bagCell.Name && _clock.ElapsedMilliseconds - _pad.FacePressedMs < 1500)
+                (place, col, row) = (ItemPlace.Bag, _bagCell.Col, _bagCell.Row);
+        }
         _lastFocusWasEquipment = place == ItemPlace.Equipped;
         NoteCraftItem(item);   // for the triple tap's comparison (BuildCraft.cs)
         // A vendor's item: its price is looked for in its tooltip (Currency.cs).
@@ -541,7 +549,7 @@ public partial class PoE1AccessCore
         // A market listing's or a price note's price (Trade.cs).
         string price = Try(() => TradePriceFor(item), "");
         if (price.Length > 0) head = head + ", " + price;
-        if (InSale(item)) head += InSaleWords;
+        if (place == ItemPlace.Bag && InSale(item, col, row)) head += InSaleWords;
         // Holding an item over another: placing it would swap them.
         if (_handItemAddr != 0 && _handItemAddr != item.Address) head = T($"Over {head}", $"Sobre {head}");
 

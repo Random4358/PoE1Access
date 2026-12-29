@@ -78,8 +78,8 @@ public partial class PoE1AccessCore
                   "Mantén L3 y empuja el stick derecho a la izquierda o a la derecha para recorrer las cosas de ese tipo, la más cercana primero. Cada una dice a qué distancia y en qué dirección está, y su lugar en la lista, como 2 de 5."),
                 T("Tap L3 to hear where the thing you chose is now, after you have moved.",
                   "Toca L3 para oír dónde está ahora lo que elegiste, después de moverte."),
-                T("Exits stay listed once you have seen them, even on your other characters. Unexplored ground says when it leads to a new exit, or to something for your quest. Explored lists the ground you have already seen, in stretches, to head back into a part you know. Diaries, letters and other pieces of lore are under Lore, with a page-turning sound of their own.",
-                  "Las salidas siguen en la lista una vez que las has visto, incluso con tus otros personajes. El terreno sin explorar dice cuándo lleva a una salida nueva o a algo para tu misión. Explorado lista el terreno que ya has visto, por tramos, para volver a una parte que conoces. Los diarios, cartas y otros textos de historia están en Historia, con su propio sonido de página."),
+                T("Exits stay listed once you have seen them, even on your other characters. Unexplored ground says when it leads to a new exit, or to something for your quest. Once nothing is left to explore, Explored appears: it lists the ground you have already seen, in stretches, to head back into a part you know. Diaries, letters and other pieces of lore are under Lore, with a page-turning sound of their own.",
+                  "Las salidas siguen en la lista una vez que las has visto, incluso con tus otros personajes. El terreno sin explorar dice cuándo lleva a una salida nueva o a algo para tu misión. Cuando no queda nada por explorar, aparece Explorado: lista el terreno que ya has visto, por tramos, para volver a una parte que conoces. Los diarios, cartas y otros textos de historia están en Historia, con su propio sonido de página."),
             },
             Practice = new[]
             {
