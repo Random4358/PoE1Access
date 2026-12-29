@@ -440,6 +440,7 @@ internal sealed partial class Navigator
         TickTrapStrikes(now, p);   // a trial's trap about to strike (TrapStrikes.cs)
         TickAreaLog(now);
         PollLootLabels(now);
+        TickViscera(now, p, itemName);   // Viscera.cs, before the things near you are named
         if (LootKind != null) TickLoot(now, p);
         TickEnemies(now, p);
         TickNpcs(now, p);

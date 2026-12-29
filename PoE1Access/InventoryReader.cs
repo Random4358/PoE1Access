@@ -308,7 +308,7 @@ public partial class PoE1AccessCore
         else if (path.EndsWith("CurrencyIdentification") || path.EndsWith("CurrencyPortal")) kind = Synth.Loot.Scroll;
         else if (cls.Contains("Currency") || path.StartsWith("Metadata/Items/Currency")) kind = Synth.Loot.Currency;
         else if (cls.Contains("Gem") || path.StartsWith("Metadata/Items/Gems")) kind = Synth.Loot.Gem;
-        else if (rarity == ItemRarity.Unique) kind = Synth.Loot.Unique;
+        else if (rarity == ItemRarity.Unique || Navigator.IsVisceraPath(path)) kind = Synth.Loot.Unique;   // Viscera: never filtered out
         else if (cls.Contains("Flask") || path.StartsWith("Metadata/Items/Flasks")) kind = Synth.Loot.Flask;
         else if (cls == "Map" || path.StartsWith("Metadata/Items/Maps")) kind = Synth.Loot.Map;
         else if (cls.Contains("Divination") || path.StartsWith("Metadata/Items/DivinationCards")) kind = Synth.Loot.Card;

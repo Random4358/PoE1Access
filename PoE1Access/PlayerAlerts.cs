@@ -212,6 +212,7 @@ public partial class PoE1AccessCore
     // A unique monster near you: its life past 75, 50, 25 and 10 percent once it has been hit,
     // and "defeated".
     private static readonly int[] BossSteps = { 75, 50, 25, 10 };
+    private readonly HashSet<long> _fateBosses = new HashSet<long>();
 
     private void PollBossLife(Entity player)
     {
@@ -235,11 +236,16 @@ public partial class PoE1AccessCore
             seen.Add(id);
             if (!alive)
             {
-                if (known.Step >= 0) SayNews(News.BossLife, T($"{known.Name} defeated", $"{known.Name} derrotado"), true);
+                if (known.Step >= 0)
+                {
+                    SayNews(News.BossLife, T($"{known.Name} defeated", $"{known.Name} derrotado"), true);
+                    if (_fateBosses.Remove(id) || Navigator.IsEmpowered(e)) _nav?.EmpoweredBossFell(_clock.ElapsedMilliseconds);   // Viscera.cs
+                }
                 _bosses[id] = (known.Name, -1);
                 continue;
             }
             if (known.Step < 0) continue;
+            if (!_fateBosses.Contains(id) && Navigator.IsEmpowered(e)) { _fateBosses.Add(id); PluginLog.Write("Boss with Fates: " + known.Name); }
             int pct = (int)Math.Round(Try(() => e.GetComponent<Life>()?.HPPercentage ?? 1f, 1f) * 100);
             int step = known.Step;
             while (step < BossSteps.Length && pct <= BossSteps[step]) step++;

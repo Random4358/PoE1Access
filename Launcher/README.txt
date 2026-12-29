@@ -39,6 +39,9 @@ then each card as you move to it, with its tier, what it does to the boss and it
 Rare Melee Weapons, 1 of 3"), and its attack in full when you stay on it. A card of the lower row,
 those you have already, begins with "Collected". The auto-hold toggle says on or off. Hold L3 to
 hear the selected card again. The Wickerman's window says what each of its parts wears.
+A Viscera is said as soon as it drops ("Dropped: Warden's Arm, Viscera, up left, 12"), in a fight
+too, and sounds like a unique whatever the loot filter setting; "No Viscera dropped" when a boss
+you invoked Fates on left none.
 While you stand in harmful ground (burning, chilled, shocked, tarred, desecrated or caustic
 ground, a vortex, spores, a monster's degeneration aura) two harsh low stabs repeat, and its name
 is said the first time (HarmfulGroundSound). Your harmful states are said as they begin and end

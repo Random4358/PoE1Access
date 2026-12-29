@@ -723,7 +723,7 @@ public partial class PoE1AccessCore : BaseSettingsPlugin<PoE1AccessSettings>
             ? unique + ", " + baseName
             : MagicFullName(item, baseName);
         // What kind of item it is ("Iron Hat, helmet"), unless its name says so (InventoryReader.cs).
-        string kind = Try(() => ItemKindWord(item, body), "");
+        string kind = Navigator.IsVisceraPath(Try(() => item.Path, null)) ? T("Viscera", "víscera") : Try(() => ItemKindWord(item, body), "");
         if (kind.Length > 0) body += ", " + kind;
         return rarity switch
         {
