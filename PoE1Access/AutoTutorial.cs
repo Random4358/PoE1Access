@@ -342,7 +342,7 @@ public partial class PoE1AccessCore
             if (_openPanels.Any(t => IsGameWord(t, StashTitle))) Meet("stash");
         }
         if (_bindingMode) Meet("binding guide");
-        if (PurchaseOpen() || _offerSig.Length > 0) Meet("currency", "vendors");
+        if (PurchaseOpen() || _sale != null) Meet("currency", "vendors");
         if (AtlasOpen()) Meet("maps", "map speed");
     }
 }

@@ -119,6 +119,7 @@ public partial class PoE1AccessCore
             .Where(p => p.Path == w.FullPath || p.Path.StartsWith(w.FullPath + "/", StringComparison.Ordinal)).Select(p => p.Title).ToList();
         s.Own = titled.Any(t => OwnWindows.Any(o => IsGameWord(t, o)));
         foreach (var l in w.Lines) s.Said.Add(DigitsHidden(l.Text));
+        if (SalePart(w) != null) s.Own = true;   // Selling.cs
         if (s.Own) return;
 
         string title = TitleOf(w, out string[] help);

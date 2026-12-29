@@ -1765,6 +1765,12 @@ public partial class PoE1AccessCore : BaseSettingsPlugin<PoE1AccessSettings>
             var parts = new List<string>();
             if (opened.Count > 0 || closed.Count > 0) _panelsChangedMs = _clock.ElapsedMilliseconds;
             foreach (string t in closed) parts.Add(T($"{t} closed", $"Se cierra {t}"));
+            // The bag opens with a vendor's sell window, which says its own opening (Selling.cs).
+            if (opened.Any(t => IsGameWord(t, InventoryTitle)))
+            {
+                _openWindowsMs = -1000;
+                if (Try(SaleWindow, null) != null) opened.RemoveAll(t => IsGameWord(t, InventoryTitle));
+            }
             foreach (string t in opened) parts.Add(T($"{t} open", $"Se abre {t}"));
             // Opening the inventory with a build followed: how the worn gear stands (BuildGear.cs).
             if (_build != null && opened.Any(t => IsGameWord(t, InventoryTitle)))
@@ -2391,7 +2397,10 @@ public partial class PoE1AccessCore : BaseSettingsPlugin<PoE1AccessSettings>
         {
             // A dialogue's options are read one at a time by PollDialogue, not as one list.
             if (IsWholeOptionList(text) || IsWorldMapText(text) || _hoverQuiet || IsFateCardText(text)) { _lastHoverSpoken = text; return; }
+            // The same item, put into the sale or taken out: that is said by itself (Selling.cs).
+            bool onlySale = _sale != null && _lastHoverSpoken.Length > 0 && text.Replace(InSaleWords, "") == _lastHoverSpoken.Replace(InSaleWords, "");
             _lastHoverSpoken = text;
+            if (onlySale) return;
             MenuMoved();
             Say(text, true);
             if (_hoverGeneric) TooltipAnchor(_hoverKeyHover, text);

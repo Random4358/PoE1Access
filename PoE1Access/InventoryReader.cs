@@ -541,6 +541,7 @@ public partial class PoE1AccessCore
         // A market listing's or a price note's price (Trade.cs).
         string price = Try(() => TradePriceFor(item), "");
         if (price.Length > 0) head = head + ", " + price;
+        if (InSale(item)) head += InSaleWords;
         // Holding an item over another: placing it would swap them.
         if (_handItemAddr != 0 && _handItemAddr != item.Address) head = T($"Over {head}", $"Sobre {head}");
 

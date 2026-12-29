@@ -120,7 +120,7 @@ public partial class PoE1AccessCore
         // its actions change.
         // Its entries stay "visible" while it is closed, changing with the selected item, so it
         // is said only right after a face button is pressed.
-        if (now - _pad.FacePressedMs < 1500)
+        if (_sale == null && now - _pad.FacePressedMs < 1500)   // in a sale, what the button did is said (Selling.cs)
         {
             var actions = Try(ActionMenuEntries, new List<string>());
             string asig = _pad.FacePressedMs + "|" + string.Join("|", actions);

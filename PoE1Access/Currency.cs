@@ -32,8 +32,7 @@ namespace PoE1Access;
 //   is stale on this game version, so whether a shop is open is not asked: only an item for sale
 //   has these lines.
 //
-//   Selling: what the vendor offers in return is read as it changes ("Vendor offers: 3 Alteration
-//   Shard"), from the sell window's own list.
+//   Selling: Selling.cs.
 public partial class PoE1AccessCore
 {
     private long _priceAnchorMs = -100000, _priceItemAddr;
@@ -98,6 +97,7 @@ public partial class PoE1AccessCore
         var held = CurrencyHeld(out bool stash);
         int gold = Try(() => GameController.IngameState.ServerData.Gold, -1);
         var parts = new List<string>();
+        if (_sale != null) parts.Add(SaleSummary(_sale));
         if (gold > 0) parts.Add(T($"Gold {gold}", $"Oro {gold}"));
         if (held.Count == 0) parts.Add(stash ? T("No currency in your bag or this stash tab", "No hay moneda en tu bolsa ni en esta pestaña del alijo") : T("No currency in your bag", "No hay moneda en tu bolsa"));
         else
@@ -318,41 +318,5 @@ public partial class PoE1AccessCore
         if (CurrencyArt.TryGetValue(file, out string known)) return known;
         string w = file.StartsWith("Currency", StringComparison.OrdinalIgnoreCase) ? file.Substring(8) : file;
         return Regex.Replace(w, "(?<=[a-z])(?=[A-Z0-9])", " ");
-    }
-
-    // ---- Selling: what the vendor offers ----
-
-    private long _nextOfferPollMs;
-    private string _offerSig = "";
-    private bool _sellLogged;
-    private static readonly GameWord SellTitle = new("Sell", "SellWindowTitle");
-
-    private void PollSellOffer(long now)
-    {
-        if (now < _nextOfferPollMs) return;
-        _nextOfferPollMs = now + 300;
-        // The window titled "Sell" (OpenWindows.cs). What you put in stays marked in your bag; an
-        // item of the bag that is shown in the window all the same is yours, not the vendor's.
-        var sell = WindowSaying(t => SaysWord(t, SellTitle));
-        if (sell == null) { _offerSig = ""; return; }
-        var server = GetServerData();
-        var mine = new HashSet<long>(server == null ? new List<long>() : Slots(server, InventorySlotE.MainInventory1).Select(s => s.Item.Address));
-        var names = sell.Items.Where(i => !mine.Contains(i.Address)).GroupBy(i => ItemTitle(i, false))
-            .Where(g => g.Key.Length > 0)
-            .Select(g => (Count: g.Sum(i => Math.Max(1, Try(() => GetComp<StackComp>(i)?.Size ?? 1, 1))), g.Key))
-            .Select(g => g.Count > 1 ? g.Count + " " + g.Key : g.Key).ToList();
-        if (!_sellLogged)
-        {
-            _sellLogged = true;
-            PluginLog.Write("Sell window at " + sell.Path + ": " + sell.Items.Count + " items, texts " + string.Join(" | ", sell.Texts.Take(20)));
-        }
-        string sig = string.Join("|", names);
-        if (sig == _offerSig) return;
-        bool first = _offerSig.Length == 0 && names.Count == 0;
-        _offerSig = sig;
-        if (first) return;
-        PluginLog.Write("Vendor's offer: " + (sig.Length > 0 ? sig : "nothing") + " (" + sell.Items.Count + " items in the window)");
-        Say(names.Count > 0 ? T($"Vendor offers: {string.Join(". ", names)}", $"El vendedor ofrece: {string.Join(". ", names)}")
-                            : T("Vendor offers nothing", "El vendedor no ofrece nada"), false);
     }
 }

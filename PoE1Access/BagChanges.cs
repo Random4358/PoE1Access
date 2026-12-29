@@ -105,7 +105,7 @@ public partial class PoE1AccessCore
             // Items chosen in a vendor's window leave the bag when the sale is accepted, as
             // the window closes.
             if (stash) say.Add(T($"To the stash: {item}", $"Al alijo: {item}"));
-            else if (SoldRecently(now)) say.Add(T($"Sold: {item}", $"Vendido: {item}"));
+            else if (SoldRecently(now)) { _soldMs = now; say.Add(T($"Sold: {item}", $"Vendido: {item}")); }
             else if (other) say.Add(T($"Handed over: {item}", $"Entregado: {item}"));
         }
         foreach (var (was, now2) in pairs)

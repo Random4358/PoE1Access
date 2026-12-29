@@ -47,6 +47,9 @@ public partial class PoE1AccessCore
             if (e.Address == box.Address) continue;
             if (!UiText.VisibleLocal(mem, e)) { _layersHidden.Add(e.Address); continue; }
             if (!_layersHidden.Contains(e.Address) || UiText.Name(mem, e) == "death_screen") continue;
+            // The layer of the life orb and the skill bar comes back as a window closes: the chat and
+            // the quest list on it were read out as a new window.
+            if (Numbered(e).Any(k => UiText.Name(mem, k.E) is "skills_bar" or "life_orb")) continue;
             var w = ReadWindow(e, i.ToString(), PathAbove(_windowBoxPath) + "/" + i);
             // A dialog's message is said with its button (PollFocus).
             if (w.Lines.Count > 0 && !w.Lines.Any(l => l.Name == "message_label")) found.Add(w);
