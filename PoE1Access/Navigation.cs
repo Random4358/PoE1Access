@@ -100,6 +100,7 @@ internal sealed partial class Navigator
                 _gridW = g[0].Length;
                 _pathCells = null;
                 _walkBytes = _sightBytes = null;
+                ForgetRegions();
             }
             // What attacks can pass: walls are closed, water and low ground are open.
             int[][] t = _gc.IngameState.Data.RawFrameTerrainTargetingData;
@@ -1104,26 +1105,14 @@ internal sealed partial class Navigator
     // Routes keep to squares of 3 or more (well clear of walls and water) when such a route
     // exists, and use squares of 2 only where there is no other way (narrow passages); a route
     // along a shore's 2s could not be walked (Twilight Strand, 19 Nov 2026).
-    private List<(int X, int Y)> FindPath(Vector2 a, Vector2 b, int maxExpand = 250000)
-    {
-        _doorway = null;
-        _pathThroughDoor = false;
-        // Last, through a door you can open (LiveMap.cs).
-        return FindPathWith(a, b, maxExpand, 3) ?? FindPathWith(a, b, maxExpand, MinPassable) ?? PathThroughDoors(a, b, maxExpand);
-    }
-
     private int _pathMin = MinPassable;
     private bool PathOk(int x, int y) => Clearance(x, y) >= _pathMin || _doorway != null && InGrid(x, y) && _doorway.Contains(y * _gridW + x);
 
-    private List<(int X, int Y)> FindPathWith(Vector2 a, Vector2 b, int maxExpand, int minClearance)
+    // Reach.cs has made sure the two are joined.
+    private List<(int X, int Y)> SearchPath(int start, int goal, int minClearance)
     {
         _pathMin = minClearance;
-        if (_grid == null) return null;
-        int sx = (int)a.X, sy = (int)a.Y, tx = (int)b.X, ty = (int)b.Y;
-        if (!InGrid(sx, sy) || !InGrid(tx, ty)) return null;
-        if (!PathOk(tx, ty)) { var t2 = NearestPathOk(tx, ty, 8); if (t2 == null) return null; (tx, ty) = t2.Value; }
-        if (!PathOk(sx, sy)) { var s2 = NearestPathOk(sx, sy, 4); if (s2 == null) return null; (sx, sy) = s2.Value; }
-
+        int sx = start % _gridW, sy = start / _gridW, tx = goal % _gridW, ty = goal / _gridW;
         int n = _gridW * _gridH;
         if (_pathCells == null || _pathCells.Length != n)
         {
@@ -1134,21 +1123,19 @@ internal sealed partial class Navigator
         }
         _stamp++;
 
-        int start = sy * _gridW + sx, goal = ty * _gridW + tx;
         var open = new PriorityQueue<int, int>();
         _pathCells[start] = _stamp;
         _gScore[start] = 0;
         _came[start] = -1;
         open.Enqueue(start, H(sx, sy, tx, ty));
 
-        int expanded = 0;
         int[] dx = { 1, -1, 0, 0, 1, 1, -1, -1 };
         int[] dy = { 0, 0, 1, -1, 1, -1, 1, -1 };
-        while (open.Count > 0 && expanded++ < maxExpand)
+        while (open.TryDequeue(out int cur, out int f))
         {
-            int cur = open.Dequeue();
             if (cur == goal) break;
             int cx = cur % _gridW, cy = cur / _gridW;
+            if (f > _gScore[cur] + H(cx, cy, tx, ty)) continue;   // a shorter way to it was found since
             int g0 = _gScore[cur];
             for (int k = 0; k < 8; k++)
             {
@@ -1180,14 +1167,6 @@ internal sealed partial class Navigator
 
     private bool InGrid(int x, int y) => x >= 0 && y >= 0 && x < _gridW && y < _gridH;
 
-    private (int, int)? NearestPathOk(int x, int y, int r)
-    {
-        for (int d = 1; d <= r; d++)
-            for (int b = y - d; b <= y + d; b++)
-                for (int a = x - d; a <= x + d; a++)
-                    if (PathOk(a, b)) return (a, b);
-        return null;
-    }
 
     private (int, int)? NearestPassable(int x, int y, int r)
     {
@@ -1256,12 +1235,14 @@ internal sealed partial class Navigator
         if (path == null || path.Count < 2)
             {
             string toward = DirName(ScreenDir(p, target));
-            return T($"{Steps(straight)} steps, {toward}, no route", $"{Steps(straight)} pasos, {toward}, sin ruta");
+            return T($"{Steps(straight)} steps, {toward}, no way there yet", $"{Steps(straight)} pasos, {toward}, aún sin camino");
         }
 
         float total = PathLength(path);
         var legs = BuildLegs(path);
         string door = _pathThroughDoor ? T(", through a closed door", ", por una puerta cerrada") : "";
+        // Nearer than this the game lets you use it from where you stand.
+        if (_pathGap > ArriveCells) door += T($", ends {Steps(_pathGap)} steps short", $", termina {Steps(_pathGap)} pasos antes");
         if (legs.Count == 0)
         {
             string toward = DirName(ScreenDir(p, target));
@@ -1664,6 +1645,14 @@ internal sealed partial class Navigator
     }
 
     private List<ScanItem> List(Cat cat, Vector2 p)
+    {
+        var items = ListedNearest(cat, p);
+        // What you can walk to first. Enemies are fought from where you stand.
+        if (cat is Cat.Unexplored or Cat.Explored or Cat.Enemies) return items;
+        return Try(() => ReachableFirst(items, p, (_shutDoors ??= ShutDoors)(p)), items);
+    }
+
+    private List<ScanItem> ListedNearest(Cat cat, Vector2 p)
     {
         if (cat == Cat.Unexplored) return UnexploredList(p);
         if (cat == Cat.Explored) return NothingUnexplored(p) ? ExploredList(p) : new List<ScanItem>();
@@ -2226,6 +2215,8 @@ internal sealed partial class Navigator
     }
 
     private List<Leg> _guideLegs;
+    private float _guideGap;
+    private const float ArriveCells = 13f;
 
     private void RoutePrompt(long now, Vector2 p, int nearest)
     {
@@ -2373,7 +2364,7 @@ internal sealed partial class Navigator
 
         // Arrived: as close as the game lets you walk. NPCs and objects stop you about 12 cells
         // away to interact, so they count from 13 cells; items on the ground from 6.
-        float arrive = _guideCat == Cat.Items ? 6f : 13f;
+        float arrive = _guideCat == Cat.Items ? 6f : ArriveCells;
         if (dist < arrive)
         {
             Tell(PoE1Access.News.Arrivals, T($"Arrived at {_guideName}", $"Llegaste a {_guideName}"), true, true);
@@ -2390,9 +2381,12 @@ internal sealed partial class Navigator
         // With no way found, looking for one costs most (the whole area is searched): less often.
         if (_guidePathMs == 0 || now - _guidePathMs > (_guidePath == null ? 3000 : 700))
         {
-            _guidePath = FindPath(p, _guideLastPos, 150000);
+            long began = System.Diagnostics.Stopwatch.GetTimestamp();
+            _guidePath = FindPath(p, _guideLastPos);
+            _guideGap = _pathGap;
             _guideLegs = BuildLegs(_guidePath);
-            _guidePathMs = now;
+            // A long way across a large area takes longer to find: looked for less often.
+            _guidePathMs = now + Math.Min(1500, 5 * (long)System.Diagnostics.Stopwatch.GetElapsedTime(began).TotalMilliseconds);
         }
 
         Vector2 aim;
@@ -2408,6 +2402,13 @@ internal sealed partial class Navigator
             }
             (aim, _) = NextLeg(p, _guidePath, nearest);
             remaining = PathLength(_guidePath, nearest);
+            if (_guideGap > arrive && remaining < 6f)
+            {
+                string way = DirName(ScreenDir(p, _guideLastPos));
+                Tell(PoE1Access.News.Arrivals, T($"As near as you can get to {_guideName}, {Steps(dist)} steps, {way}", $"Lo más cerca posible de {_guideName}, {Steps(dist)} pasos, {way}"), true, true);
+                _guideTarget = null;
+                return;
+            }
             if (RoutePrompts) RoutePrompt(now, p, nearest);
         }
         else

@@ -42,6 +42,7 @@ internal sealed partial class Navigator
         PluginLog.Write($"Map changed: {walk} cells to walk on, {sight} to see through");
         _uxCache = null;
         _exploredCache = null;
+        ForgetRegions();
         _guidePathMs = 0;   // the guide looks for its way again at once
     }
 
@@ -81,24 +82,8 @@ internal sealed partial class Navigator
 
     /// <summary>Doors known here that are shut: the map has no ground where they stand. Not the
     /// locked ones, which a lever opens.</summary>
-    private List<Vector2> ShutDoors(Vector2 p) => Try(() => List(Cat.Doors, p)
+    private List<Vector2> ShutDoors(Vector2 p) => Try(() => ListedNearest(Cat.Doors, p)
         .Where(d => Clearance((int)PosOf(d).X, (int)PosOf(d).Y) < MinPassable)
         .Where(d => ((d.Label ?? "") + (d.E == null ? "" : Try(() => d.E.RenderName, ""))).IndexOf("Locked", StringComparison.OrdinalIgnoreCase) < 0)
         .Select(PosOf).ToList(), new List<Vector2>());
-
-    private List<(int X, int Y)> PathThroughDoors(Vector2 a, Vector2 b, int maxExpand)
-    {
-        var doors = (_shutDoors ??= ShutDoors)(a);
-        if (doors.Count == 0) return null;
-        var cells = new HashSet<int>();
-        foreach (var d in doors)
-            for (int y = -DoorCells; y <= DoorCells; y++)
-                for (int x = -DoorCells; x <= DoorCells; x++)
-                    if (x * x + y * y <= DoorCells * DoorCells && InGrid((int)d.X + x, (int)d.Y + y)) cells.Add(((int)d.Y + y) * _gridW + (int)d.X + x);
-        _doorway = cells;
-        var path = FindPathWith(a, b, maxExpand, MinPassable);
-        _pathThroughDoor = path != null;
-        if (path == null) _doorway = null;
-        return path;
-    }
 }

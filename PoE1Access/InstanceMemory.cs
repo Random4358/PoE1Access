@@ -79,12 +79,17 @@ internal sealed partial class Navigator
                 continue;
             }
             Vector2 g = Try(() => e.GridPosNum, Vector2.Zero);
-            if (g == Vector2.Zero || !ExitSeen(g)) continue;   // only what you have seen
+            // Exits and quest things are listed once you have seen them; all else as soon as the game
+            // sends it, and then it stays. A trial and a door listed from afar were gone after
+            // walking on or a restart, and with the door every route through it (29 Dec 2026).
+            if (g == Vector2.Zero || (cat is Cat.Exits or Cat.Quest && !ExitSeen(g))) continue;
             // Known already, in the same place: its name is not worked out again (while it is in
             // range the scanner reads it live anyway).
-            if (_instance.Places.TryGetValue(id, out var was) && was.Cat == cat && (was.Pos - g).LengthSquared() < 1f) continue;
+            // Except what changes: a door opened, a Fate chosen, a lever pulled.
+            bool known = _instance.Places.TryGetValue(id, out var was) && was.Cat == cat && (was.Pos - g).LengthSquared() < 1f;
+            if (known && cat is not (Cat.Doors or Cat.Objects or Cat.Trial)) continue;
             string label = cat == Cat.Exits ? NameOf(e, _ => null) : Try(() => Describe(e, null), "") ?? "";
-            if (label.Length == 0) continue;
+            if (label.Length == 0 || known && label == was.Label) continue;
             _instance.Places[id] = (cat, label, g);
             _instance.Dirty = true;
         }
