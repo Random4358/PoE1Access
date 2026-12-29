@@ -90,6 +90,10 @@ internal sealed partial class Navigator
             if (known && cat is not (Cat.Doors or Cat.Objects or Cat.Trial)) continue;
             string label = cat == Cat.Exits ? NameOf(e, _ => null) : Try(() => Describe(e, null), "") ?? "";
             if (label.Length == 0 || known && label == was.Label) continue;
+            // The same trial door or plaque kept under another number: this one is the one there now.
+            if (cat == Cat.Trial && !known)
+                foreach (long old in _instance.Places.Where(k => k.Key != id && k.Value.Cat == cat && k.Value.Label == label && (k.Value.Pos - g).Length() < 23f).Select(k => k.Key).ToList())
+                    _instance.Places.Remove(old);
             _instance.Places[id] = (cat, label, g);
             _instance.Dirty = true;
         }
