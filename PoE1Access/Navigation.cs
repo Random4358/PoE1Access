@@ -1441,8 +1441,10 @@ internal sealed partial class Navigator
             if (g == Vector2.Zero) continue;
             string name = NameOf(e, _ => null);
             d[id] = (g, name);
-            if (!ExitSeen(g)) continue;
-            _knownPlaces.Add(area, "exit", name);
+            // Told as it comes into the scanner's list: one known from before does so as soon as the
+            // game sends it (75 cells off and in the list, but not told, 29 Dec 2026).
+            if (ExitSeen(g)) _knownPlaces.Add(area, "exit", name);
+            else if (!_knownPlaces.Contains(area, "exit", name)) continue;
             TellExit(now, id, name, g, PlayerGrid());
         }
     }
