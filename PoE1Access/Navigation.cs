@@ -473,7 +473,7 @@ internal sealed partial class Navigator
         _nextEnemyTickMs = now + 60;
 
         long area = Try(() => (long)_gc.Area.CurrentArea.Hash, 0L);
-        if (area != _enemyArea) { _enemyArea = area; _enemySeen.Clear(); _enemyNextMs.Clear(); _intoViewSaidMs.Clear(); _targetId = -1; }
+        if (area != _enemyArea) { _enemyArea = area; _enemySeen.Clear(); _enemyNextMs.Clear(); _dormant.Clear(); _intoViewSaidMs.Clear(); _targetId = -1; }
 
         var near = new List<(Entity E, long Id, Vector2 G, float Dist, MonsterRarity Rarity)>();
         Entity targeted = null;
@@ -485,8 +485,10 @@ internal sealed partial class Navigator
             try { id = e.Id; g = e.GridPosNum; } catch { continue; }
             float dist = (g - p).Length();
             if (dist > EnemyCells) continue;
-            near.Add((e, id, g, dist, Try(() => e.Rarity, MonsterRarity.White)));
-            if (targeted == null && Try(() => e.GetComponent<Targetable>()?.isTargeted ?? false, false) && InSight(p, g)) targeted = e;
+            // Not in play yet (Dormant.cs): no sound and no word; as a target only if a hit counts.
+            var (dormant, unhurt) = DormantNow(e, id, now);
+            if (!dormant) near.Add((e, id, g, dist, Try(() => e.Rarity, MonsterRarity.White)));
+            if (targeted == null && !(dormant && unhurt) && Try(() => e.GetComponent<Targetable>()?.isTargeted ?? false, false) && InSight(p, g)) targeted = e;
         }
 
         TickDanger(near.Where(x => InSight(p, x.G)).Select(x => (x.G, x.Dist, x.Rarity)).ToList(), now);   // Fight.cs
@@ -1706,7 +1708,7 @@ internal sealed partial class Navigator
             // Revivers first (they bring the pack back), and those that ran out of view where you last saw them.
             var listed = new HashSet<long>(items.Where(s => s.E != null).Select(s => Try(() => (long)s.E.Id, 0L)));
             items.AddRange(ReviversOutOfView(listed).ToList());
-            return items.OrderBy(s => s.E == null || IsReviver(s.E) ? 0 : 1).ThenBy(s => (PosOf(s) - p).LengthSquared()).Take(40).ToList();
+            return items.OrderBy(s => s.E != null && DormantState(s.E).Dormant ? 2 : s.E == null || IsReviver(s.E) ? 0 : 1).ThenBy(s => (PosOf(s) - p).LengthSquared()).Take(40).ToList();
         }
         var listedIds = new HashSet<long>(items.Where(s => s.E != null).Select(s => Try(() => (long)s.E.Id, 0L)));
         if (cat == Cat.Exits)
@@ -2066,6 +2068,7 @@ internal sealed partial class Navigator
                     MonsterRarity.Unique => T($"boss {name}", $"jefe {name}"),
                     _ => name,
                 };
+                if (DormantState(e).Dormant) rar += T(", inactive", ", inactivo");
                 if (ReviversNamed && IsReviver(e)) rar += T(", reviver", ", resucitador");
                 string mm = e.Rarity != MonsterRarity.White ? MonsterMods(e) : "";
                 return mm.Length > 0 ? rar + ": " + mm : rar;

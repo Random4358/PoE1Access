@@ -75,7 +75,7 @@ internal sealed partial class Navigator
         foreach (Entity e in Entities())
         {
             if (Try(() => e.Type, EntityType.Error) != EntityType.Monster) continue;
-            if (!Try(() => e.IsHostile && e.IsAlive && e.IsTargetable, false)) continue;
+            if (!Try(() => e.IsHostile && e.IsAlive && e.IsTargetable, false) || DormantState(e).Dormant) continue;
             if (Try(() => (e.GridPosNum - p).Length(), 1e9f) <= cells) return true;
         }
         return false;

@@ -62,6 +62,8 @@ from their side the moment they start to raise the dead. They come first in the 
 Enemies, and one that runs out of view stays listed for 30 seconds where you last saw it or heard it raise the dead, and the guide goes on to it from there
 ("Brittle Cleric, reviver, last seen"). Settings: EnemySounds, EnemyVolume, AnnounceEnemies,
 EnemyDirections, TargetHum, ReviverAlerts, CrosshairBeep, AnnounceTarget.
+An enemy not in play yet (the boss frozen beside a boss cauldron, Legion's soldiers held in
+time) makes no sound and is not named until it wakes; the scanner lists it last, "inactive".
 
 IN A FIGHT (NOT TESTED IN THE GAME YET)
 While an enemy in sight is within six steps, or you were just hurt, the mod says only what the
