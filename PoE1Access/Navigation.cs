@@ -2258,7 +2258,7 @@ internal sealed partial class Navigator
             _leastLeft = _mostLeft = left;   // again only after five steps more
             if (_guideCat != Cat.Enemies && _guideCat != Cat.Players)
             {
-                _say(T($"Off the route. Go {leg.Dir}", $"Fuera de la ruta. Ve {leg.Dir}"));
+                SayTurn(T($"Off the route. Go {leg.Dir}", $"Fuera de la ruta. Ve {leg.Dir}"));
                 _legEnd = leg.End;
                 _legStartLen = toTurn;
                 _legPrompted = false;
@@ -2290,7 +2290,7 @@ internal sealed partial class Navigator
         {
             {
                 // Not announced before the turn: say it now.
-                _say(T($"Now {leg.Dir}, {Steps(toTurn)}", $"Ahora {leg.Dir}, {Steps(toTurn)}"));
+                SayTurn(T($"Now {leg.Dir}, {Steps(toTurn)}", $"Ahora {leg.Dir}, {Steps(toTurn)}"));
                 _lastPromptDir = leg.Dir;
                 _lastPromptWay = leg.Way;
                 _lastPromptMs = now;
@@ -2301,7 +2301,8 @@ internal sealed partial class Navigator
         if (_legPrompted || k + 1 >= _guideLegs.Count) return;
         float lead = Math.Max(3f, _speed * 0.5f);
         // Among spikes a turn half a second early is another trap: timed by how fast you answer.
-        if (_run != null) lead = Math.Max(3f, _runSpeed * _goLagMs / 1000f);
+        bool bySpikes = _run != null || BySpikes(p);
+        if (bySpikes) lead = Math.Max(3f, _runSpeed * (_goLagMs + HearWayMs) / 1000f);
         if (_run != null && !_goSeen && now - _ranAtMs < toTurn / _runSpeed * 1000f) return;      // not set off yet
         if (toTurn > lead || _run == null && toTurn > _legStartLen / 2) return;
 
@@ -2319,14 +2320,14 @@ internal sealed partial class Navigator
         {
             Leg after = _guideLegs[k + 2];
             _saidAheadEnd = after.End;
-            _say(T($"Now {next.Dir}, {Steps(next.Len)}, then {after.Dir}, {Steps(after.Len)}",
+            SayTurn(T($"Now {next.Dir}, {Steps(next.Len)}, then {after.Dir}, {Steps(after.Len)}",
                    $"Ahora {next.Dir}, {Steps(next.Len)}, luego {after.Dir}, {Steps(after.Len)}"));
             _lastPromptDir = after.Dir;
             _lastPromptWay = after.Way;
             _lastPromptMs = now;
             return;
         }
-        _say(T($"Now {next.Dir}, {Steps(next.Len)}", $"Ahora {next.Dir}, {Steps(next.Len)}"));
+        SayTurn(T($"Now {next.Dir}, {Steps(next.Len)}", $"Ahora {next.Dir}, {Steps(next.Len)}"));
         _lastPromptDir = next.Dir;
         _lastPromptWay = next.Way;
         _lastPromptMs = now;

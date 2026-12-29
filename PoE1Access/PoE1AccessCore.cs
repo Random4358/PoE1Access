@@ -3324,7 +3324,10 @@ public partial class PoE1AccessCore : BaseSettingsPlugin<PoE1AccessSettings>
 
         // News that cannot be cut off holds for 1.5 s: other speech queues behind it, except what
         // the player just asked for (SpeechPriority.cs).
-        if (interrupt && !_fromInput && _clock.ElapsedMilliseconds < _holdUntilMs) interrupt = false;
+        // A word that leads over spikes waits for nothing, and is not cut off by other news.
+        bool spikes = _nav != null && _nav.SpikeWord;
+        if (interrupt && !_fromInput && !spikes && _clock.ElapsedMilliseconds < _holdUntilMs) interrupt = false;
+        if (spikes) _holdUntilMs = _clock.ElapsedMilliseconds + 1000;
         _lastSpoken = text;
         PluginLog.Write("Said: " + text.Replace("\r", " ").Replace("\n", " | "));
         _speech.Speak(text, interrupt);
