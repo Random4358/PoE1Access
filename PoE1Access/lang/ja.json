@@ -132,6 +132,7 @@
  "Attack damage: {0} of base": "アタックダメージ: ベースの{0}",
  "Attacks per second: {0}": "毎秒のアタック回数: {0}",
  "Attributes": "アトリビュート",
+ "Back {0}, {1}": "後退 {0}、{1}",
  "Bandit: {0}": "バンディット: {0}",
  "Beam trap": "ビームトラップ",
  "Before: read the map in your bag. Its first line gives its tier, Atlas Drops, rarity and pack size, and warns of mods that are dangerous for many builds. Skip or change a map that warns of something your build cannot handle.": "事前に、バッグのマップを読みます。最初の行にティア、アトラスドロップ、レアリティ、群れのサイズが読み上げられ、多くのビルドにとって危険なモッドがあれば警告されます。ビルドが対処できない警告が出るマップは、飛ばすか変更しましょう。",

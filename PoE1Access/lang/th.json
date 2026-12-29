@@ -132,6 +132,7 @@
  "Attack damage: {0} of base": "ความเสียหายการโจมตี: {0} ของค่าพื้นฐาน",
  "Attacks per second: {0}": "โจมตีต่อวินาที: {0}",
  "Attributes": "แอตทริบิวต์",
+ "Back {0}, {1}": "ถอย {0}, {1}",
  "Bandit: {0}": "แบนดิท: {0}",
  "Beam trap": "กับดักลำแสง",
  "Before: read the map in your bag. Its first line gives its tier, Atlas Drops, rarity and pack size, and warns of mods that are dangerous for many builds. Skip or change a map that warns of something your build cannot handle.": "ก่อนเริ่ม: อ่านแมปในกระเป๋า บรรทัดแรกบอกทียร์ ไอเทมดรอปแอตลาส ความหายาก และขนาดฝูง และเตือนม็อดที่อันตรายสำหรับหลายบิลด์ ข้ามหรือเปลี่ยนแมปที่เตือนสิ่งที่บิลด์ของคุณรับมือไม่ได้",

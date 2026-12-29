@@ -225,6 +225,7 @@ guide on it then leads you over them by runs and stops:
   "Spikes, no clear run this way" no way at your speed
   "Enemies up, back down, 5, fight there"  enemies before the spikes: step back and fight them
                                   where there is room
+  "Back down, 5"                  you are fighting within the spikes' reach: step back
   "Stay, fight here, 3, up left"  the same, where you stand already has room
   "Enemies keep away, going on"   none came near for 12 seconds; you are led on
 While you are to stand, the guide's sound and its turns are silent. "Go" and "Stop" come a little

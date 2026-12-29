@@ -414,7 +414,7 @@ internal sealed partial class Navigator
             else return;
         }
 
-        if (on && _spikeTold >= 4 && now - _ranAtMs > 5000) _spikeTold = 0;     // still among them: told again
+        if (_spikeTold >= 4 && now - _ranAtMs > (on ? 5000 : 10000)) _spikeTold = 0;     // still there: told again
         if (now < _nextPlanMs || _spikeTold >= 4) return;        // told four times and you stay: you know
         Vector2? goal = null;
         var rows = _spikeRows.Where(q => q.All.Any(s => Over(s, p))).ToList();
@@ -523,7 +523,7 @@ internal sealed partial class Navigator
     private void SayTurn(string text) { if (_run != null) { _turnSaidMs = _spikeTickMs; SaySpikes(text); } else _say(text); }
 
     private const float FoesNearCells = 45f, FoesCloseCells = 20f;
-    private const int FoesWaitMs = 12000, FoesLetMs = 20000;
+    private const int FoesWaitMs = 12000, FoesLetMs = 20000, FoesGoneMs = 4000;    // an archer steps out of sight and back
     private long _foesSinceMs, _foesSeenMs, _foesSaidMs, _foesLetMs = -100000;
 
     /// <summary>Enemies in sight before the spikes: fought on safe ground, for on the spikes a blow
@@ -534,8 +534,12 @@ internal sealed partial class Navigator
         var near = _inSight.Where(x => (x.G - p).Length() < FoesNearCells).OrderBy(x => (x.G - p).Length()).ToList();
         bool close = near.Count > 0 && (near[0].G - p).Length() < FoesCloseCells;
         if (near.Count > 0) _foesSeenMs = now;
-        else if (_foesSinceMs == 0 || now - _foesSeenMs > 1500) { _foesSinceMs = 0; return false; }
-        else return true;                                          // out of sight for a moment
+        else if (_foesSinceMs == 0 || now - _foesSeenMs > FoesGoneMs) { _foesSinceMs = 0; return false; }
+        else                                                       // out of sight for a moment
+        {
+            if (InReach(p) && now - _foesSaidMs > 3000) SayBack(now, p, null);
+            return true;
+        }
         if (!close && now - _foesLetMs < FoesLetMs) return false;
         if (_foesSinceMs == 0) { _foesSinceMs = now; _foesSaidMs = 0; }
         if (close) _foesSinceMs = now;
@@ -547,17 +551,28 @@ internal sealed partial class Navigator
             _nextPlanMs = now + 1500;
             return true;
         }
-        if (_foesSaidMs == 0 || now - _foesSaidMs > 10000)
+        // Within the spikes' reach you are hit while you fight: told again soon.
+        if (_foesSaidMs == 0 || now - _foesSaidMs > (InReach(p) ? 3000 : 10000))
         {
-            _foesSaidMs = now;
-            string dir = DirName(ScreenDir(p, near[0].G));
-            // Room to fight: not where a step aside is onto the spikes.
-            Vector2? back = BackFromSpikes(p);
-            var legs = back is Vector2 b ? BuildLegs(FindPath(p, b)) : null;
-            if (legs != null && legs.Count > 0) SaySpikes(T($"Enemies {dir}, back {legs[0].Dir}, {Steps(legs[0].Len)}, fight there", $"Enemigos {dir}, atrás {legs[0].Dir}, {Steps(legs[0].Len)}, lucha allí"));
-            else SaySpikes(T($"Stay, fight here, {near.Count}, {dir}", $"Quédate, lucha aquí, {near.Count}, {dir}"));
+            SayBack(now, p, near);
         }
         return true;
+    }
+
+    private bool InReach(Vector2 p) => _spikes.Values.Any(s => Math.Abs(s.G.X - p.X) < SpikeReach && Math.Abs(s.G.Y - p.Y) < SpikeReach);
+
+    private void SayBack(long now, Vector2 p, List<(Vector2 G, float Dist, ExileCore.Shared.Enums.MonsterRarity Rarity)> near)
+    {
+        bool again = _foesSaidMs != 0;
+        _foesSaidMs = now;
+        string dir = near == null ? "" : DirName(ScreenDir(p, near[0].G));
+        // Room to fight: not where a step aside is onto the spikes.
+        Vector2? back = BackFromSpikes(p);
+        var legs = back is Vector2 b ? BuildLegs(FindPath(p, b)) : null;
+        if (legs != null && legs.Count > 0)
+            SaySpikes(again || near == null ? T($"Back {legs[0].Dir}, {Steps(legs[0].Len)}", $"Atrás {legs[0].Dir}, {Steps(legs[0].Len)}")
+                : T($"Enemies {dir}, back {legs[0].Dir}, {Steps(legs[0].Len)}, fight there", $"Enemigos {dir}, atrás {legs[0].Dir}, {Steps(legs[0].Len)}, lucha allí"));
+        else if (near != null) SaySpikes(T($"Stay, fight here, {near.Count}, {dir}", $"Quédate, lucha aquí, {near.Count}, {dir}"));
     }
 
     private const float FightRoom = 12f;

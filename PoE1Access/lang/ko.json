@@ -132,6 +132,7 @@
  "Attack damage: {0} of base": "공격 피해: 기본의 {0}",
  "Attacks per second: {0}": "초당 공격 횟수: {0}",
  "Attributes": "속성",
+ "Back {0}, {1}": "뒤로 {0}, {1}",
  "Bandit: {0}": "산적: {0}",
  "Beam trap": "광선 함정",
  "Before: read the map in your bag. Its first line gives its tier, Atlas Drops, rarity and pack size, and warns of mods that are dangerous for many builds. Skip or change a map that warns of something your build cannot handle.": "돌기 전: 가방의 지도를 읽으세요. 첫 줄에 등급, 아틀라스 드롭, 희귀도, 무리 규모가 나오고 많은 빌드에 위험한 옵션이 있으면 경고합니다. 내 빌드가 감당하지 못할 경고가 있는 지도는 건너뛰거나 바꾸세요.",
