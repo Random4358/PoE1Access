@@ -48,8 +48,11 @@ A Viscera is said as soon as it drops ("Dropped: Warden's Arm, Viscera, up left,
 too, and sounds like a unique whatever the loot filter setting; "No Viscera dropped" when a boss
 you invoked Fates on left none.
 While you stand in harmful ground (burning, chilled, shocked, tarred, desecrated or caustic
-ground, a vortex, spores, a monster's degeneration aura) two harsh low stabs repeat, and its name
-is said the first time (HarmfulGroundSound). Your harmful states are said as they begin and end
+ground, a vortex, spores, a monster's degeneration aura) two harsh low stabs repeat. Its name and the
+shortest way out are said as you step in ("Burning Ground, out up left, 3"), and the way again
+every few seconds until you are out (HarmfulGroundSound). When your life falls again and again on
+one spot, with no enemy next to you and no poison, bleeding or fire on you, the mod says "Taking
+damage, move": some attacks, such as geysers, hurt the ground you stand on without a debuff. Your harmful states are said as they begin and end
 with a short buzz: "Frozen", "No longer frozen", ignited, chilled, shocked, poisoned, bleeding,
 maimed, blinded, hindered, "Cursed: Temporal Chains" (StatusAlerts). Frenzy, power and endurance
 charges play a rising or falling pair of notes and say the count (ChargeAlerts). A boss's life is

@@ -13,9 +13,7 @@ namespace PoE1Access;
 //  - Your harmful states as they begin and end, with a short low buzz: "Frozen", "No longer
 //    frozen"; ignited, chilled, shocked, poisoned, bleeding, corrupted blood, maimed, blinded,
 //    hindered, and curses ("Cursed: Temporal Chains").
-//  - Harmful ground: two harsh low stabs repeating while you stand in it (burning, chilled,
-//    shocked, tarred, desecrated or caustic ground, vortexes, spores, a monster's degeneration
-//    aura), and its name the first time.
+//  - Harmful ground: its name and the way out, and a cue while you stand in it (HarmfulGround.cs).
 //  - Frenzy, power and endurance charges: a rising or falling pair of notes as they change, and
 //    the count ("3 frenzy charges").
 //  - A boss (unique monster) near you: its life as it falls past 75, 50, 25 and 10 percent, and
@@ -29,7 +27,6 @@ public partial class PoE1AccessCore
         ["poison"] = "Poisoned", ["poisoned"] = "Poisoned", ["bleeding"] = "Bleeding", ["corrupted_blood"] = "Corrupted blood",
         ["maim"] = "Maimed", ["blinded"] = "Blinded", ["hinder"] = "Hindered",
     };
-    private static readonly string[] SafeGround = { "ground_consecration", "ground_haste", "ground_tar_gold" };
     private static readonly string[] ChargeIds = { "frenzy_charge", "power_charge", "endurance_charge" };
     private static readonly string[] ChargeWords = { "frenzy", "power", "endurance" };
 
@@ -86,18 +83,11 @@ public partial class PoE1AccessCore
     private HashSet<string> _states = new HashSet<string>(StringComparer.OrdinalIgnoreCase);   // states said to be on
     private readonly Dictionary<string, long> _stateOffSinceMs = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
     private const int StateEndSettleMs = 1500;
-    private readonly HashSet<string> _groundNamed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
     private readonly int[] _charges = { -1, -1, -1 };
-    private long _nextAlertsMs, _nextGroundCueMs;
+    private long _nextAlertsMs;
     private int _lastLevel = -1;
     private readonly Dictionary<long, (string Name, int Step)> _bosses = new Dictionary<long, (string, int)>();
     private long _alertsArea = -1;
-
-    private static bool IsHarmfulGround(string id) =>
-        !SafeGround.Contains(id, StringComparer.OrdinalIgnoreCase) &&
-        (id.StartsWith("ground_", StringComparison.OrdinalIgnoreCase) || id.StartsWith("caustic_cloud", StringComparison.OrdinalIgnoreCase) ||
-         id.Contains("_ground_", StringComparison.OrdinalIgnoreCase) || id.EndsWith("_ground", StringComparison.OrdinalIgnoreCase) ||
-         id.StartsWith("monster_aura_", StringComparison.OrdinalIgnoreCase) && (id.Contains("degen") || id.Contains("burning")));
 
     private void PollPlayerAlerts(long now)
     {
@@ -109,7 +99,7 @@ public partial class PoE1AccessCore
 
         long area = Try(() => (long)GameController.Area.CurrentArea.Hash, 0L);
         bool newArea = area != _alertsArea;
-        if (newArea) { _alertsArea = area; _bosses.Clear(); _groundNamed.Clear(); }
+        if (newArea) { _alertsArea = area; _bosses.Clear(); _inGround = false; _nav?.ForgetFreeSpot(); }
 
         var buffs = Try(() => player.GetComponent<Buffs>()?.BuffsList, null) ?? new List<Buff>();
         var names = buffs.Select(b => (Id: Try(() => b.Name, "") ?? "", Buff: b)).Where(b => b.Id.Length > 0).ToList();
@@ -154,22 +144,8 @@ public partial class PoE1AccessCore
             foreach (string s in now2) _states.Add(s);
         }
 
-        // Harmful ground: a repeating cue while you stand in it, its name the first time.
-        if (Settings.HarmfulGroundSound.Value)
-        {
-            var ground = names.Where(n => IsHarmfulGround(n.Id)).ToList();
-            if (ground.Count > 0 && now >= _nextGroundCueMs)
-            {
-                _nextGroundCueMs = now + 700;
-                _audio?.Play("harmful-ground", Synth.HarmfulGround, vol);
-                foreach (var (id, b) in ground)
-                    if (_groundNamed.Add(id))
-                    {
-                        string n = Try(() => b.DisplayName, "") ?? "";
-                        SayNews(News.StatusBegins, n.Length > 0 ? n : T("Harmful ground", "Suelo dañino"), true);
-                    }
-            }
-        }
+        // Harmful ground, and spots that hurt (HarmfulGround.cs).
+        PollHarmfulGround(now, names, vol);
 
         // Charges.
         if (Settings.ChargeAlerts.Value)
