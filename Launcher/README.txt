@@ -226,7 +226,8 @@ guide on it then leads you over them by runs and stops:
   "Spikes, stay, learning their beat"  wait there, 10 to 15 seconds
   "Enemies up, back down, 5, fight there"  enemies before the spikes: step back and fight them
                                   where there is room
-  "Back down, 5"                  you are fighting within the spikes' reach: step back
+  "Back down, 5"                  enemies on you within the spikes' reach: go that way until you
+                                  are off them. Nothing else is said until then
   "Stay, fight here, 3, up left"  the same, where you stand already has room
   "Enemies keep away, going on"   none came near for 12 seconds; you are led on
 While you are to stand, the guide's sound and its turns are silent. "Go" and "Stop" come a little

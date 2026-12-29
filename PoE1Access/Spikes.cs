@@ -324,7 +324,7 @@ internal sealed partial class Navigator
     private long _haltSaidMs;
 
     /// <summary>You are to stand still: no turns and no guide sound meanwhile.</summary>
-    private bool SpikeHold => _foesSinceMs > 0 || _haltSaidMs > 0 && _spikeTickMs - _haltSaidMs < 1500 || _run != null && !_running || _run != null && _stopSaid && !_run.Last;
+    private bool SpikeHold => _outTo != null || _foesSinceMs > 0 || _haltSaidMs > 0 && _spikeTickMs - _haltSaidMs < 1500 || _run != null && !_running || _run != null && _stopSaid && !_run.Last;
 
     /// <summary>The run you are on, for the guide's turns and sound; null without one.</summary>
     private List<(int X, int Y)> SpikeRoute(Vector2 p)
@@ -368,15 +368,58 @@ internal sealed partial class Navigator
         ResetPrompts();
     }
 
+    // One way at a time: 41 of 71 lines came within 0.75 s of the one before (29 Dec 2026).
+    private const int WayGapMs = 900, OutAgainMs = 3000, OutTurnMs = 1500;
+    private long _wayMs = -100000, _outSaidMs, _outFoesMs;
+    private Vector2? _outTo, _stoodSafe;
+    private string _outDir = "";
+
+    /// <summary>Enemies on you within the spikes' reach: one steady way to safe ground and nothing
+    /// else, the same place until you are there. True while that is all there is to say.</summary>
+    private bool FightOut(long now, Vector2 p, bool guided, bool on)
+    {
+        bool reach = InReach(p);
+        if (!reach && !_spikes.Values.Any(s => Math.Abs(s.G.X - p.X) < SpikeReach + 6f && Math.Abs(s.G.Y - p.Y) < SpikeReach + 6f)) _stoodSafe = p;
+        float near = _inSight.Count == 0 ? float.MaxValue : _inSight.Min(x => (x.G - p).Length());
+        if (near < FoesCloseCells || near < FoesNearCells && now - _foesLetMs >= FoesLetMs) _outFoesMs = now;
+        if (!reach || !guided && !on || _outFoesMs == 0 || now - _outFoesMs > FoesGoneMs)
+        {
+            if (_outTo != null) { _outTo = null; _guidePathMs = 0; ResetPrompts(); _foesSaidMs = now; }
+            return false;
+        }
+        DropRun();
+        if (_outTo == null)
+        {
+            // Where you came from, or nearer ground.
+            Vector2? other = BackFromSpikes(p);
+            var a = _stoodSafe is Vector2 s ? FindPath(p, s) : null;
+            var b = other is Vector2 o ? FindPath(p, o) : null;
+            if (a == null && b == null) return false;
+            _outTo = b == null || a != null && PathLength(a) <= PathLength(b) + 6f ? _stoodSafe : other;
+            _outSaidMs = 0;
+            _outDir = "";
+        }
+        if (_outSaidMs != 0 && now - _outSaidMs < OutTurnMs) return true;
+        var legs = BuildLegs(FindPath(p, _outTo.Value));
+        if (legs.Count == 0) return true;
+        if (legs[0].Dir == _outDir && now - _outSaidMs < OutAgainMs) return true;
+        _outSaidMs = now;
+        _outDir = legs[0].Dir;
+        SaySpikes(T($"Back {legs[0].Dir}, {Steps(legs[0].Len)}", $"Atrás {legs[0].Dir}, {Steps(legs[0].Len)}"));
+        return true;
+    }
+
     private void CallSpikes(long now, Vector2 p)
     {
         bool guided = _guideTarget != null && !_guideWaits;
         if (!guided || !DodgeWarnings || _wasDead) _foesSinceMs = 0;
-        if (!DodgeWarnings || _wasDead) { DropRun(); return; }
+        if (!DodgeWarnings || _wasDead) { DropRun(); _outTo = null; return; }
         if (_run != null && _runGuided != guided) DropRun();
         bool on = OnSpikes(p);
         bool moving = _spikeMove.Length() > 12f, again = false;
         if ((p - _spikeToldAt).Length() > 9f) { _spikeToldAt = p; _spikeTold = 0; }
+
+        if (FightOut(now, p, guided, on)) return;
 
         // An enemy shows itself before you are on the spikes: not onto them now.
         if (guided && !on && _run != null && FoesFirst(now, p))
@@ -439,6 +482,7 @@ internal sealed partial class Navigator
         }
 
         if (_spikeTold >= 4 && now - _ranAtMs > (on ? 5000 : 10000)) _spikeTold = 0;     // still there: told again
+        if (now - _wayMs < WayGapMs) return;                     // one way at a time
         if (now < _nextPlanMs || _spikeTold >= 4) return;        // told four times and you stay: you know
         Vector2? goal = null;
         var rows = _spikeRows.Where(q => q.All.Any(s => Over(s, p))).ToList();
@@ -553,6 +597,7 @@ internal sealed partial class Navigator
         _ranAtMs = now;
         // Already going that way: nothing new to say.
         if (_running && again && moving && legs.Count > 0 && Vector2.Dot(Vector2.Normalize(ScreenDir(p, p + _spikeMove)), legs[0].Way) > 0.9f) return;
+        _wayMs = now;
         SaySpikes(_running ? T($"Go {dir}, {steps}", $"Ve {dir}, {steps}")
             : on ? T($"Wait, then {dir}, {steps}", $"Espera, luego {dir}, {steps}")
             : T($"Spikes, wait, then {dir}, {steps}", $"Pinchos, espera, luego {dir}, {steps}"));
@@ -562,7 +607,7 @@ internal sealed partial class Navigator
     public bool SpikeWord { get; private set; }
 
     private long _turnSaidMs;
-    private void SayTurn(string text) { if (_run != null) { _turnSaidMs = _spikeTickMs; SaySpikes(text); } else _say(text); }
+    private void SayTurn(string text) { if (_run != null) { _turnSaidMs = _wayMs = _spikeTickMs; SaySpikes(text); } else _say(text); }
 
     private const float FoesNearCells = 45f, FoesCloseCells = 20f;
     private const int FoesWaitMs = 12000, FoesLetMs = 20000, FoesGoneMs = 4000;    // an archer steps out of sight and back
