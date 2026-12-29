@@ -223,6 +223,7 @@ guide on it then leads you over them by runs and stops:
   "Stop"                          stand still: here nothing comes up for now
   "Go left, 8"                    at once: where you stand is about to be hit
   "Spikes, no clear run this way" no way at your speed
+  "Spikes, stay, learning their beat"  wait there, 10 to 15 seconds
   "Enemies up, back down, 5, fight there"  enemies before the spikes: step back and fight them
                                   where there is room
   "Back down, 5"                  you are fighting within the spikes' reach: step back

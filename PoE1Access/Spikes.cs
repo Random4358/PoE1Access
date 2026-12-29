@@ -25,7 +25,8 @@ internal sealed partial class Navigator
         public long Id;
         public Entity E;
         public Vector2 G, Min, Max;       // the ground its blockage covers, with a margin of its own
-        public bool Out, Listed;
+        public bool Out, Listed, Near;
+        public long SeenMs, OwnMs;        // its last rise watched from near by, as it was; the wait between two
         public long RiseMs, WaitMs;       // its last rise seen; the wait before that one
         public int OutMs = 2060;
         public SpikeRow Row;
@@ -184,6 +185,8 @@ internal sealed partial class Navigator
             foreach (Spike s in row.All)
             {
                 if (!s.Listed) continue;
+                s.Near = Math.Abs(s.G.X - p.X) < BeatCells && Math.Abs(s.G.Y - p.Y) < BeatCells;
+                if (gap || !s.Near) s.SeenMs = s.OwnMs = 0;
                 bool isOut = SpikeOut(s);
                 if (!gap && isOut && !s.Out) SpikeRose(row, s, now);
                 else if (!gap && !isOut && s.Out && row.InStep && now - s.RiseMs is > 500 and < 6000) s.OutMs = (int)(now - s.RiseMs);
@@ -193,10 +196,31 @@ internal sealed partial class Navigator
         if (_spikes.Count > 0) CallSpikes(now, p);
     }
 
+    private const float BeatCells = 100f;       // from farther off the game's news of a trap comes in jumps
+
+    /// <summary>A beat learned from afar can be wrong (4.3 s and 6.2 s for 5 s, 29 Dec 2026), and
+    /// putting the others in step hid it. Two waits alike, watched from near by, overrule it.</summary>
+    private static bool BeatPutRight(SpikeRow row, Spike s, long now)
+    {
+        if (!s.Near) return false;
+        s.OwnMs = s.SeenMs > 0 ? now - s.SeenMs : 0;
+        s.SeenMs = now;
+        if (row.PeriodMs <= 0 || s.OwnMs < 1500 || s.OwnMs > 20000 || Math.Abs(s.OwnMs - row.PeriodMs) <= 200) return false;
+        Spike like = row.All.FirstOrDefault(o => o != s && o.OwnMs > 0 && Math.Abs(o.OwnMs - s.OwnMs) <= 120);
+        if (like == null) return false;
+        PluginLog.Write($"Spikes: {row.All.Count} in a row, every {(s.OwnMs + like.OwnMs) / 2} ms, not {row.PeriodMs}");
+        row.PeriodMs = (s.OwnMs + like.OwnMs) / 2;
+        row.Misses = 0;
+        row.InStep = true;
+        foreach (Spike o in row.All) { o.RiseMs = o.SeenMs; o.WaitMs = 0; }
+        return true;
+    }
+
     /// <summary>A trap seen rising. Two equal waits, of one trap or of two in the row, are the beat;
     /// after a pause the first rise puts the whole row back in step.</summary>
     private static void SpikeRose(SpikeRow row, Spike s, long now)
     {
+        if (BeatPutRight(row, s, now)) return;
         if (row.PeriodMs > 0)
         {
             if (s.RiseMs > 0)
@@ -296,7 +320,7 @@ internal sealed partial class Navigator
     private Vector2 _runFrom;
     private bool _running, _stopSaid, _runGuided;
     private long _ranAtMs, _stopMs, _nextPlanMs, _noWaySinceMs;
-    private bool _noWaySaid;
+    private bool _noWaySaid, _learnSaid;
     private long _haltSaidMs;
 
     /// <summary>You are to stand still: no turns and no guide sound meanwhile.</summary>
@@ -486,6 +510,24 @@ internal sealed partial class Navigator
         {
             _nextPlanMs = now + 500;
             if (_noWaySinceMs == 0) _noWaySinceMs = now;
+            if (!on && !_learnSaid && now - _noWaySinceMs > 1000 && rows.Any(w => !w.InStep || w.All.Any(s => s.RiseMs <= 0)))
+            {
+                _learnSaid = true;
+                SaySpikes(T("Spikes, stay, learning their beat", "Pinchos, quédate, aprendiendo su ritmo"));
+            }
+            // No way for so long: the beat may be wrong. Watched anew.
+            if (now - _noWaySinceMs > 12000)
+            {
+                PluginLog.Write("Spikes: no way for 12 s, the beat is learned anew");
+                foreach (SpikeRow w in rows)
+                {
+                    w.PeriodMs = 0;
+                    w.InStep = false;
+                    foreach (Spike s in w.All) s.RiseMs = s.WaitMs = s.SeenMs = s.OwnMs = 0;
+                }
+                _noWaySinceMs = now;
+                _learnSaid = _noWaySaid = false;
+            }
             if (!on && !_noWaySaid && now - _noWaySinceMs > 3000 && _spikeRows.Any(w => w.InStep))
             {
                 _noWaySaid = true;
@@ -494,7 +536,7 @@ internal sealed partial class Navigator
             return;
         }
         _noWaySinceMs = 0;
-        _noWaySaid = false;
+        _noWaySaid = _learnSaid = false;
         _run = run;
         _runFrom = p;
         _runGuided = guided;
