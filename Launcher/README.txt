@@ -263,6 +263,8 @@ their state ("Lever, not pulled", "Locked Door, locked, a lever opens it"); unex
 that holds the trial says "leads to the Trial of Ascendancy". Every other door is under Doors,
 with the switches that open some of them. A hidden door is not listed until it opens; then the mod
 says so ("A hidden door opened, up left").
+A door in the scanner says what is beyond it, from the ground you know: "Door, open, a small room,
+unexplored beyond", "leads to The Lower Prison, explored beyond", or "there is another way round".
 Diaries, letters and other pieces of lore are not characters: they have a scanner kind of
 their own, Lore, stay listed after you read them, and sound like a page turning and a gentle
 bell instead of an NPC's tap.

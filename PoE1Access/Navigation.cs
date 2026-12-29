@@ -2118,7 +2118,8 @@ internal sealed partial class Navigator
         if (_scanIndex >= list.Count) _scanIndex = 0;
 
         _scanChoice = list[_scanIndex];
-        string text = Describe(_scanChoice, itemName) + QuestNote(_scanChoice) + ", " + RouteText(p, PosOf(_scanChoice));
+        string named = Describe(_scanChoice, itemName);
+        string text = named + DoorHint(_scanChoice, named, p, now) + QuestNote(_scanChoice) + ", " + RouteText(p, PosOf(_scanChoice));
         // "1 of 3": so it is known there are more (an exit found earlier is often not the nearest).
         if (list.Count > 1) text += ", " + T($"{_scanIndex + 1} of {list.Count}", $"{_scanIndex + 1} de {list.Count}");
         if (catChanged) text = T($"{CatName(Order[_catIndex])}. {text}", $"{CatName(Order[_catIndex])}. {text}");
