@@ -216,7 +216,9 @@ TRIALS OF ASCENDANCY AND THE LABYRINTH
 Spikes rise and go in to a steady beat, often one after another like a wave. The mod learns the
 beat by watching for one or two rounds (about ten seconds), then, with the guide on: "Spikes, wait"
 before spikes on your way, and "Go now, down left" when you can run all the way across without
-being hit. "Spikes, no clear run this way" means there is no such moment from here. If you
+being hit. When no single run is long enough, as
+against a wave, it leads you to the next ground without spikes ("Stop here") and on from there. "Spikes, no
+clear run this way" means there is no way at your speed. If you
 are on their ground and about to be hit you hear the way and the steps to safe ground ("Spikes,
 right, 4"), also with the guide off, or "Spikes, go on, left" when going on is safe. The waits
 reckon with how fast you walk. A wave is outrun by running behind it, the way it goes. Spikes in

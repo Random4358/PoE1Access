@@ -89,6 +89,12 @@ internal sealed partial class Navigator
         return T("Trap", "Trampa");
     }
 
+    private static bool IsOpenDoor(Entity e)
+    {
+        var block = Try(() => e.GetComponent<TriggerableBlockage>(), null);
+        return block != null && block.Address != 0 && !Try(() => block.IsClosed, true);
+    }
+
     private static string LabName(Entity e, LabKind kind)
     {
         string r = Try(() => e.RenderName, "") ?? "";
@@ -105,6 +111,8 @@ internal sealed partial class Navigator
             case LabKind.Key: return r.Length > 0 ? r : T("Key", "Llave");
             case LabKind.Darkshrine: return r.Length > 0 ? r : T("Darkshrine", "Santuario oscuro");
             case LabKind.Font: return r.Length > 0 ? r : T("Font", "Fuente");
+            // The game goes on calling it "Locked Door" after its lever has opened it.
+            case LabKind.Door when r.IndexOf("Locked", StringComparison.OrdinalIgnoreCase) >= 0 && IsOpenDoor(e): return T("Unlocked Door", "Puerta desbloqueada");
             case LabKind.Door: return r.Length > 0 ? r : T("Door", "Puerta");
             default: return r;
         }

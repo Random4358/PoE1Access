@@ -2346,6 +2346,8 @@ internal sealed partial class Navigator
         if (_scanChoice == null) return;
         _guideTarget = _scanChoice;
         _guideWaits = false;
+        _spikeVia = null;
+        _spikeViaMs = -100000;
         if (_guideTarget.E != null && ReviverAlerts && IsReviver(_guideTarget.E)) _guideTarget.ReviverId = Try(() => (long)_guideTarget.E.Id, 0L);
         _guideCat = _guideTarget.Cat;
         _guideItemName = itemName;
@@ -2402,7 +2404,7 @@ internal sealed partial class Navigator
         if (_guidePathMs == 0 || now - _guidePathMs > (_guidePath == null ? 3000 : 700))
         {
             long began = System.Diagnostics.Stopwatch.GetTimestamp();
-            _guidePath = FindPath(p, _guideLastPos);
+            _guidePath = FindPath(p, _spikeVia ?? _guideLastPos);   // by a safe spot among spikes (Spikes.cs)
             _guideGap = _pathGap;
             _guideLegs = BuildLegs(_guidePath);
             // A long way across a large area takes longer to find: looked for less often.
