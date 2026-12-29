@@ -113,8 +113,8 @@ public partial class PoE1AccessCore
             {
                 T("A skill gem in your gear gives you its skill, but you use it from a button. The game's skill binding mode, opened with R3 in play, puts skills on buttons. The mod says Skill binding, and the game's prompts for it.",
                   "Una gema de habilidad en tu equipo te da su habilidad, pero la usas desde un botón. El modo de asignación de habilidades del juego, que se abre con R3 al jugar, pone habilidades en botones. El mod dice Asignación de habilidades, y las indicaciones del juego para él."),
-                T("Move with the right stick: each button's slot is said with its skill, or empty, such as X: Burning Arrow, or D-pad up: empty.",
-                  "Muévete con el stick derecho: se dice la ranura de cada botón con su habilidad, o vacía, como X: Flecha ardiente, o Cruceta arriba: vacía."),
+                T("Move with the right stick: each button's slot is said with its skill, or empty, such as X: Burning Arrow, or Y: empty.",
+                  "Muévete con el stick derecho: se dice la ranura de cada botón con su habilidad, o vacía, como X: Flecha ardiente, o Y: vacía.") + " " + T("Hold the left or right trigger for each button's other skills", "Mantén el gatillo izquierdo o derecho para las otras habilidades de cada botón") + ".",
                 T("Select a slot to open the list of skills you can put there. Each is read with its place, such as 2 of 4, and everything about it: damage, speed, cost and what it does. Select one to put it on that button.",
                   "Selecciona una ranura para abrir la lista de habilidades que puedes poner ahí. Cada una se lee con su lugar, como 2 de 4, y todo sobre ella: daño, velocidad, coste y lo que hace. Selecciona una para ponerla en ese botón."),
                 T("If you hear that it is the only skill you can put there, you need more skill gems socketed in your gear first. Go back with the game's button; the mod says Skill binding closed.",

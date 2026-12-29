@@ -221,9 +221,11 @@ the game's button prompts as they appear, so the prompts of each window and menu
 you open them. Hold L3 to hear them again.
 
 - **Left stick**: move, and move the selection in menus and windows.
-- **A, B, X, Y and the D-pad**: the skills on your skill bar, one per button.
+- **A, B, X, Y**: the skills on your skill bar, one per button, with four more while you hold the
+  left trigger and four more with the right trigger.
 - **R3** (clicking the right stick): skill binding, to choose which skill each button uses.
-  - **Right stick**: move between the buttons; each one says the skill on it, or "empty".
+  - **Right stick**: move between the buttons; each one says the skill on it, or "empty". Hold a
+    trigger to hear and change its four.
   - **A**: the skills you can put on that button. Move with the right stick to hear each one with
     its details and its place in the list ("2 of 3"). A puts it on the button.
   - **B**: back, then close skill binding.

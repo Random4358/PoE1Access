@@ -145,7 +145,7 @@ public partial class PoE1AccessCore
                 T("The game puts your skills on buttons in its skill binding mode, which R3, clicking the right stick, opens in play. The mod says when it opens and closes.",
                   "El juego pone tus habilidades en botones en su modo de asignación de habilidades, que se abre con R3, al pulsar el stick derecho, al jugar. El mod dice cuándo se abre y se cierra."),
                 T("Move with the right stick and each button's slot is read with its skill. Press the game's select button on a slot for the skills you can put there; each is read with what it does, and its place in the list.",
-                  "Muévete con el stick derecho y se lee la ranura de cada botón con su habilidad. Pulsa el botón de seleccionar del juego en una ranura para ver las habilidades que puedes poner ahí; cada una se lee con lo que hace y su lugar en la lista."),
+                  "Muévete con el stick derecho y se lee la ranura de cada botón con su habilidad. Pulsa el botón de seleccionar del juego en una ranura para ver las habilidades que puedes poner ahí; cada una se lee con lo que hace y su lugar en la lista.") + " " + T("Hold the left or right trigger for each button's other skills", "Mantén el gatillo izquierdo o derecho para las otras habilidades de cada botón") + ".",
                 T("New skills come from skill gems socketed in your gear. With only one skill to choose, the mod says so.",
                   "Las habilidades nuevas vienen de gemas de habilidad engarzadas en tu equipo. Si solo hay una habilidad para elegir, el mod lo dice."),
             },

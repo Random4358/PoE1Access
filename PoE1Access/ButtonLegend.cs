@@ -146,7 +146,7 @@ public partial class PoE1AccessCore
             _slotJustOpened = true;
             _bindingDetailsSig = "";
             string why = "";
-            string how = _bindingHowSaid ? "" : ". " + T("Push the stick toward a button's slot and its skill is said; A opens the skills you can put there, and the one you move to is read; B goes back", "Empuja el stick hacia la ranura de un botón y se dice su habilidad; A abre las habilidades que puedes poner ahí, y se lee la que seleccionas; B vuelve atrás");
+            string how = _bindingHowSaid ? "" : ". " + T("Push the stick toward a button's slot and its skill is said; A opens the skills you can put there, and the one you move to is read; B goes back", "Empuja el stick hacia la ranura de un botón y se dice su habilidad; A abre las habilidades que puedes poner ahí, y se lee la que seleccionas; B vuelve atrás") + ". " + T("Hold the left or right trigger for each button's other skills", "Mantén el gatillo izquierdo o derecho para las otras habilidades de cada botón");
             _bindingHowSaid = true;
             Say(T("Skill binding", "Asignación de habilidades") + why + (entries.Count > 0 ? ". " + string.Join(". ", entries) : "") + how, true);
             _bindingPrompts = entries;
