@@ -22,6 +22,55 @@ public partial class PoE1AccessCore
     private readonly Dictionary<long, int> _rowMinKids = new Dictionary<long, int>();
     private readonly Dictionary<long, int> _rowLastKids = new Dictionary<long, int>();
     private bool _dialogueAnnounced;
+    private HashSet<long> _dialogueLists = new HashSet<long>();   // the lists at the last look
+
+    // The game builds a dialogue's window anew each time, and the old one's memory can go on looking
+    // shown. The mod kept to the old one, found no options in it, and the new window's lists were
+    // read as groups (29 Dec 2026: "Purchase Items. Sell Items. Goodbye"). So the list is taken from
+    // the control the controller is on, or the one under the cursor: that one is always the present one.
+    private Element DialogueListHere()
+    {
+        long ist = Try(() => Game.IngameState.Address, 0L);
+        long pad = ist == 0 ? 0 : Try(() => Mem.Read<long>(ist + GamepadFocusOffset), 0L);
+        return OptionListAt(pad) ?? OptionListAt(Try(() => Game.IngameState.UIHoverElement?.Address ?? 0, 0L));
+    }
+
+    /// <summary>The option list at a control: it, the one it holds, or the one that holds it.</summary>
+    private Element OptionListAt(long addr)
+    {
+        if (addr < 0x10000 || addr > 0x7FFF_FFFF_FFFF) return null;
+        Element e = Try(() => Game.GetObject<Element>(addr), null);
+        if (e == null || !Try(() => UiText.Visible(Mem, e), false)) return null;
+        foreach (Element k in Kids(e).Take(8))
+            if (IsOptionList(k)) return k;
+        for (int up = 0; up < 5 && e != null && e.Address != 0; up++, e = UiText.ParentOf(Mem, e))
+            if (IsOptionList(e)) return e;
+        return null;
+    }
+
+    private bool IsOptionList(Element e) =>
+        UiText.Name(Mem, e) == "main_frame" && UiText.VisibleLocal(Mem, e) && OptionRows(e).Count > 0;
+
+    private void ForgetDialogue()
+    {
+        _dialogueFrame = null;
+        _dialogueSelected = 0;
+        _dialogueOptions = new List<string>();
+        _dialogueLists = new HashSet<long>();
+        _rowMinKids.Clear();
+        _rowLastKids.Clear();
+        _dialogueAnnounced = false;
+    }
+
+    /// <summary>Goes over to the list the controller is on when it is not one of those known.</summary>
+    private void FollowDialogue()
+    {
+        Element here = Try(DialogueListHere, null);
+        if (here == null || _dialogueLists.Contains(here.Address)) return;
+        if (_dialogueFrame != null && _dialogueLists.Count > 0) PluginLog.Write("Dialogue: a new window, the old one is let go");
+        ForgetDialogue();
+        _dialogueFrame = here;
+    }
 
     private void PollDialogue(long now)
     {
@@ -31,13 +80,9 @@ public partial class PoE1AccessCore
 
         if (_dialogueFrame != null && !Try(() => UiText.Visible(mem, _dialogueFrame), false))
         {
-            _dialogueFrame = null;
-            _dialogueSelected = 0;
-            _dialogueOptions.Clear();
-            _rowMinKids.Clear();
-            _rowLastKids.Clear();
-            _dialogueAnnounced = false;
+            ForgetDialogue();
         }
+        FollowDialogue();
         if (_dialogueFrame == null)
         {
             // Look only while something was just read from the screen (a dialogue opening is
@@ -60,6 +105,7 @@ public partial class PoE1AccessCore
         var rows = new List<(Element Row, string Text, int Frame)>();
         for (int f = 0; f < frames.Count; f++)
             foreach (var (row, text) in OptionRows(frames[f])) rows.Add((row, text, f));
+        _dialogueLists = new HashSet<long>(frames.Select(f => f.Address));
         if (rows.Count < 2) return;
         bool opened = !_dialogueAnnounced;
         _dialogueAnnounced = true;
@@ -147,7 +193,7 @@ public partial class PoE1AccessCore
     // or the like: NPC dialogue windows end with a way out.
     private Element FindDialogueFrame()
     {
-        Element root = UiRoot();
+        Element root = Fresh(UiRoot());   // afresh: kept elements keep old children
         if (root == null) return null;
         var mem = Mem;
         var queue = new Queue<(Element E, int D)>();
@@ -172,9 +218,10 @@ public partial class PoE1AccessCore
     /// known yet, so the first group is not read as one either.</summary>
     private bool IsWholeOptionList(string text)
     {
-        if (_dialogueFrame == null)
+        FollowDialogue();
+        if (_dialogueFrame == null || _dialogueOptions.Count < 2)
         {
-            _dialogueFrame = Try(FindDialogueFrame, null);
+            _dialogueFrame ??= Try(FindDialogueFrame, null);
             if (_dialogueFrame == null) return false;
             _nextDialogueSearchMs = 0;
             var options = new List<string>();
