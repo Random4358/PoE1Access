@@ -76,7 +76,8 @@ public partial class PoE1AccessCore
         {
             _worldPlaceSig = placeSig;
             // Name and kind now ("Lioneye's Watch, Town"); tap for the flavour text.
-            Say(string.Join(", ", placeText.Take(2)), true);
+            string trial = TrialOnMap(placeText[0], actText);
+            Say(string.Join(", ", placeText.Take(2)) + (trial.Length > 0 ? ". " + trial : ""), true);
             SetWorldTip(placeText);
         }
     }

@@ -23,6 +23,7 @@ public partial class PoE1AccessCore
     {
         public Element E;
         public string Path, FullPath;   // in the container; from the interface's root
+        public bool Hud;                // among the parts of the play screen (Trials.cs)
         public List<string> Texts = new List<string>();
         public List<Entity> Items = new List<Entity>();
         public List<WindowLine> Lines = new List<WindowLine>();   // the texts, with where each is
@@ -31,6 +32,7 @@ public partial class PoE1AccessCore
     private readonly record struct WindowLine(string Text, string Name, string Path, Element E, bool Prompt);   // Prompt: names a controller button
 
     private string _windowBoxPath = "root";
+    private long _hudLayer;
     private readonly HashSet<long> _layersHidden = new HashSet<long>();
 
     /// <summary>The windows outside the container: layers of the interface that were hidden and show
@@ -46,16 +48,34 @@ public partial class PoE1AccessCore
         {
             if (e.Address == box.Address) continue;
             if (!UiText.VisibleLocal(mem, e)) { _layersHidden.Add(e.Address); continue; }
+            if (IsHudLayer(e))
+            {
+                foreach (var (k, n) in Numbered(e))
+                {
+                    if (!UiText.VisibleLocal(mem, k)) { _layersHidden.Add(k.Address); continue; }
+                    if (!_layersHidden.Contains(k.Address) || Trials.HudWindowTitle(mem, k).Length == 0) continue;
+                    var h = ReadWindow(k, i + "/" + n, PathAbove(_windowBoxPath) + "/" + i + "/" + n);
+                    h.Hud = true;
+                    found.Add(h);
+                }
+                continue;
+            }
             if (!_layersHidden.Contains(e.Address) || UiText.Name(mem, e) == "death_screen") continue;
-            // The layer of the life orb and the skill bar comes back as a window closes: the chat and
-            // the quest list on it were read out as a new window.
-            if (Numbered(e).Any(k => UiText.Name(mem, k.E) is "skills_bar" or "life_orb")) continue;
             var w = ReadWindow(e, i.ToString(), PathAbove(_windowBoxPath) + "/" + i);
             // A dialog's message is said with its button (PollFocus).
             if (w.Lines.Count > 0 && !w.Lines.Any(l => l.Name == "message_label")) found.Add(w);
         }
         return found;
 
+        // The layer of the life orb and the skill bar comes back as a window closes: the chat and
+        // the quest list on it were read out as a new window. Of it only the true windows count.
+        bool IsHudLayer(Element e)
+        {
+            if (e.Address == _hudLayer) return true;
+            if (!Numbered(e).Any(k => UiText.Name(mem, k.E) is "skills_bar" or "life_orb")) return false;
+            _hudLayer = e.Address;
+            return true;
+        }
         string PathAbove(string p) => p.LastIndexOf('/') is int cut && cut > 0 ? p.Substring(0, cut) : p;
     }
 

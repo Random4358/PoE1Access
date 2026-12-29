@@ -1441,8 +1441,21 @@ internal sealed partial class Navigator
             if (g == Vector2.Zero) continue;
             string name = NameOf(e, _ => null);
             d[id] = (g, name);
-            if (ExitSeen(g)) _knownPlaces.Add(area, "exit", name);
+            if (!ExitSeen(g)) continue;
+            _knownPlaces.Add(area, "exit", name);
+            TellExit(now, id, name, g, PlayerGrid());
         }
+    }
+
+    /// <summary>An exit comes into view: "New exit: The Upper Prison, up right", once in each copy
+    /// of an area. Not the one you have just come in by.</summary>
+    private void TellExit(long now, long id, string name, Vector2 g, Vector2 p)
+    {
+        if (_instance == null || p.X < 0 || !_instance.ExitsTold.Add(id)) return;
+        _instance.Dirty = true;
+        if (now - _areaSinceMs < 6000 && (g - p).Length() < 40f) return;
+        string way = DirName(ScreenDir(p, g));
+        Tell(PoE1Access.News.Places, T($"New exit: {name}, {way}", $"Salida nueva: {name}, {way}"), false, false);
     }
 
     private static Vector2 PosOf(ScanItem s)
@@ -1763,15 +1776,19 @@ internal sealed partial class Navigator
         }
 
         // Exits standing on ground you have not seen yet.
-        var newExits = new List<int>();
+        // One you know from before is named; the message was for new ones only and so was never
+        // heard on a second visit (asked for 29 Dec 2026).
+        var newExits = new List<(int Cell, string Known)>();
         string areaKey = AreaKey();
-        foreach (var (pos, exitName) in AreaExits().Values)
+        var exitPlaces = AreaExits().Values.ToList();
+        if (_instance != null) exitPlaces.AddRange(_instance.Places.Values.Where(v => v.Cat == Cat.Exits).Select(v => (v.Pos, v.Label)));
+        foreach (var (pos, exitName) in exitPlaces)
         {
-            if (_knownPlaces.Contains(areaKey, "exit", exitName)) continue;   // listed already
+            string known = _knownPlaces.Contains(areaKey, "exit", exitName) ? exitName : null;
             var c = NearestPassable((int)pos.X, (int)pos.Y, 8);
             if (c == null) continue;
             int ci = c.Value.Item2 * _gridW + c.Value.Item1;
-            if (ci >= 0 && ci < n && !_seen[ci]) newExits.Add(ci);
+            if (ci >= 0 && ci < n && !_seen[ci]) newExits.Add((ci, known));
         }
 
         // Quest things standing on ground you have not seen yet (not known from before either).
@@ -1805,7 +1822,7 @@ internal sealed partial class Navigator
         // 2. Each unseen region behind those edges: its size, and how far it reaches from its edge.
         var regionOf = new Dictionary<int, int>();          // unseen cell -> region id
         var regions = new List<(int Size, float Reach, bool Capped)>();
-        var regionHasExit = new List<bool>();
+        var regionExits = new List<List<string>>();           // their names, null for a new one
         var regionHasQuest = new List<bool>();
         var regionHasTrial = new List<bool>();
         foreach (var (_, unseen) in edges)
@@ -1837,7 +1854,7 @@ internal sealed partial class Navigator
                 }
             }
             regions.Add((size, reach, false));
-            regionHasExit.Add(newExits.Any(c => _uxStamp[c] == gen));
+            regionExits.Add(newExits.Where(c => _uxStamp[c.Cell] == gen).Select(c => c.Known).Distinct().ToList());
             regionHasQuest.Add(newQuest.Any(c => _uxStamp[c] == gen));
             regionHasTrial.Add(newTrial.Any(c => _uxStamp[c] == gen));
             // Every edge cell of this region belongs to it.
@@ -1862,8 +1879,11 @@ internal sealed partial class Navigator
             else if (!capped && size < 2 * RevealDisc) { rank = 2; label = T("Small unexplored ground", "Terreno pequeño sin explorar"); }
             else if (capped || size >= 10 * RevealDisc) { rank = 0; label = T("Large unexplored ground", "Terreno grande sin explorar"); }
             else { rank = 1; label = T("Unexplored ground", "Terreno sin explorar"); }
-            if (regionHasExit[id] && regionHasQuest[id]) label += T(", leads to a new exit and something for your quest", ", lleva a una salida nueva y a algo de tu misión");
-            else if (regionHasExit[id]) label += T(", leads to a new exit", ", lleva a una salida nueva");
+            bool newExit = regionExits[id].Contains(null);
+            var knownExits = regionExits[id].Where(x => x != null).ToList();
+            if (knownExits.Count > 0) { string to = JoinAnd(knownExits); label += T($", leads to {to}", $", lleva a {to}"); }
+            if (newExit && regionHasQuest[id]) label += T(", leads to a new exit and something for your quest", ", lleva a una salida nueva y a algo de tu misión");
+            else if (newExit) label += T(", leads to a new exit", ", lleva a una salida nueva");
             else if (regionHasQuest[id]) label += T(", leads to something for your quest", ", lleva a algo de tu misión");
             if (regionHasTrial[id]) label += T(", leads to the Trial of Ascendancy", ", lleva a la Prueba de Ascendencia");
 

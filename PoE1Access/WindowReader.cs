@@ -66,6 +66,7 @@ public partial class PoE1AccessCore
     {
         public long FirstMs, SeenMs;
         public bool Opened, Own;
+        public string HudTitle = "";
         public readonly HashSet<string> Said = new HashSet<string>(StringComparer.Ordinal);
         public readonly Dictionary<string, (string Text, long SinceMs, string Said, int Steps)> Lines = new Dictionary<string, (string, long, string, int)>(StringComparer.Ordinal);
     }
@@ -89,15 +90,16 @@ public partial class PoE1AccessCore
         var layers = OpenLayers();
         // Outside the container lie notices of play too ("FIGHT!", "Reward Received"): one is a
         // window when the game's cursor is in it.
-        _windowsOpen = OpenWindows().Count > 0 || layers.Any(l => CursorIn(l.E.Address));
+        _windowsOpen = OpenWindows().Count > 0 || layers.Any(l => l.Hud || CursorIn(l.E.Address));
         foreach (var w in OpenWindows().Concat(layers))
         {
             if (!_windowStates.TryGetValue(w.E.Address, out var s)) _windowStates[w.E.Address] = s = new WindowState { FirstMs = now };
             s.SeenMs = now;
             if (s.Opened) WindowChanges(w, s, now);
             // Read once it has stood a moment: its texts fill in as it opens.
-            else if (now - s.FirstMs >= 300) { s.Opened = true; WindowOpened(w, s, now); }
+            else if (now - s.FirstMs >= (w.Hud ? 700 : 300)) { s.Opened = true; WindowOpened(w, s, now); }
         }
+        foreach (var closed in _windowStates.Values.Where(v => v.HudTitle.Length > 0 && now - v.SeenMs > 700)) Say(T($"{closed.HudTitle} closed", $"{closed.HudTitle} cerrado"), false);
         foreach (long gone in _windowStates.Where(kv => now - kv.Value.SeenMs > 700).Select(kv => kv.Key).ToList()) _windowStates.Remove(gone);
     }
 
@@ -130,6 +132,20 @@ public partial class PoE1AccessCore
         if (SalePart(w) != null) s.Own = true;   // Selling.cs
         if (SplitNumbers(w) is string split) { s.Lines["split"] = (split, now, split, 0); PluginLog.Write("Split box: " + split); Say(T($"Splitting the stack: {split}", $"Dividiendo el montón: {split}"), false); return; }
         if (s.Own) return;
+
+        if (w.Hud)
+        {
+            // It holds you still until it is closed: what it is, what it shows, how to close it.
+            s.Own = true;
+            s.HudTitle = Trials.HudWindowTitle(Mem, w.E);
+            string shows = Trials.IsPlaque(w.E) ? PlaqueText() : string.Join(". ", w.Lines.Where(l => l.Text != s.HudTitle && !l.Prompt).Select(l => l.Text).Distinct().Take(12));
+            var said = new List<string> { T($"{s.HudTitle} open", $"{s.HudTitle} abierto") };
+            if (_legendNow.Count is > 0 and <= 4) said.Add(string.Join(". ", _legendNow));
+            if (shows.Length > 0) said.Add(shows);
+            PluginLog.Write("Window on the play screen: [" + w.FullPath + "] " + string.Join(" | ", said) + " (legend: " + string.Join(", ", _legendNow) + ")");
+            Say(JoinSpeech(said), false);
+            return;
+        }
 
         string title = TitleOf(w, out string[] help);
         var parts = new List<string>();

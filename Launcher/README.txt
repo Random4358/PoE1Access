@@ -231,6 +231,11 @@ guide on it then leads you over them by runs and stops:
   "On up, 5"                      the same, when the safe ground is ahead, the way you are going
   "Stay, fight here, 3, up left"  the same, where you stand already has room
   "Enemies keep away, going on"   none came near for 12 seconds; you are led on
+  "It has a Trial of Ascendancy, not done yet"  said on arriving in an area that holds one, with
+                                  the area's description, and for places on the world map
+  "Trial Plaque open. B: ..."     the window a trial's plaque opens: how to close it, how many
+                                  trials you have done and which are left. You cannot move until
+                                  it is closed
 While you are to stand, the guide's sound and its turns are silent. "Go" and "Stop" come a little
 early, by how fast you answer, which it learns. With the guide off you are told the way off the
 spikes when they are about to hit you. Spikes in a row are named once ("16 spike traps in a row").
@@ -274,6 +279,9 @@ In game (controller, L3 = left stick click / keyboard):
   yet says "leads to a new exit", and one that holds something for your quest you have not
   seen yet says "leads to something for your quest"; an exit whose area your current quest objective names says
   "your quest leads there")
+  An exit coming into view is said once in each copy of an area: "New exit: The Upper Prison,
+  up right". Unexplored ground that holds an exit you know from before names it ("leads to
+  The Upper Prison").
 - Hold L3 + right stick left or right / Home, End: previous or next thing, nearest first
 - Tap L3 / Insert: where the chosen thing is now
 - Double tap L3 / F1 (in a fight: life, enemies by side, the clear way out, flasks): life, mana, energy shield, flasks, level and how far you are to the next, gold, area,

@@ -30,6 +30,7 @@ internal sealed partial class Navigator
         public int W, H;
         public byte[] Seen;                 // the seen-ground bits, when saved
         public readonly Dictionary<long, (Cat Cat, string Label, Vector2 Pos)> Places = new Dictionary<long, (Cat, string, Vector2)>();
+        public readonly HashSet<long> ExitsTold = new HashSet<long>();
         public bool Dirty;
     }
 
@@ -82,7 +83,10 @@ internal sealed partial class Navigator
             // Exits and quest things are listed once you have seen them; all else as soon as the game
             // sends it, and then it stays. A trial and a door listed from afar were gone after
             // walking on or a restart, and with the door every route through it (29 Dec 2026).
-            if (g == Vector2.Zero || (cat is Cat.Exits or Cat.Quest && !ExitSeen(g))) continue;
+            // An exit known by name from before is listed at once, so it is kept at once: The Upper
+            // Prison was in the list, then gone after a restart (29 Dec 2026).
+            if (g == Vector2.Zero || (cat is Cat.Exits or Cat.Quest && !ExitSeen(g) &&
+                !(cat == Cat.Exits && _knownPlaces.Contains(AreaKey(), "exit", NameOf(e, _ => null))))) continue;
             // Known already, in the same place: its name is not worked out again (while it is in
             // range the scanner reads it live anyway).
             // Except what changes: a door opened, a Fate chosen, a lever pulled.
@@ -129,6 +133,7 @@ internal sealed partial class Navigator
             Directory.CreateDirectory(InstanceFolder);
             var lines = new List<string> { "area\t" + r.AreaId, "size\t" + r.W + "\t" + r.H };
             if (r.Seen != null) lines.Add("seen\t" + Convert.ToBase64String(r.Seen));
+            foreach (long id in r.ExitsTold) lines.Add("told\t" + id);
             foreach (var kv in r.Places)
                 lines.Add("place\t" + kv.Key + "\t" + (int)kv.Value.Cat + "\t" + kv.Value.Pos.X.ToString(CultureInfo.InvariantCulture) + "\t" +
                           kv.Value.Pos.Y.ToString(CultureInfo.InvariantCulture) + "\t" + kv.Value.Label.Replace('\t', ' ').Replace('\n', ' '));
@@ -155,6 +160,7 @@ internal sealed partial class Navigator
                 {
                     case "area" when f.Length > 1: r.AreaId = f[1]; break;
                     case "size" when f.Length > 2: int.TryParse(f[1], out r.W); int.TryParse(f[2], out r.H); break;
+                    case "told" when f.Length > 1: if (long.TryParse(f[1], out long told)) r.ExitsTold.Add(told); break;
                     case "seen" when f.Length > 1: r.Seen = Convert.FromBase64String(f[1]); break;
                     case "place" when f.Length > 5:
                         if (long.TryParse(f[1], out long id) && int.TryParse(f[2], out int c) &&

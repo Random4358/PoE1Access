@@ -30,7 +30,7 @@ internal sealed partial class Navigator
     // Once the area's grid has loaded and the player stands in it: describe it on a first visit.
     private void TickAreaDescription(long now, Vector2 p)
     {
-        if (!DescribeAreas || _grid == null || p.X < 0) return;
+        if (_grid == null || p.X < 0) return;
         if (_areaArrivedHash != _areaHash) { _areaArrivedHash = _areaHash; _areaArrivedMs = now; return; }
         if (_areaArrivedMs < 0 || now - _areaArrivedMs < 2500) return;   // after the arrival speech
         _areaArrivedMs = -1;
@@ -45,8 +45,10 @@ internal sealed partial class Navigator
             return true;
         }, false);
         string id = Try(() => _gc.IngameState.Data.CurrentArea?.Id, "") ?? "";
-        if (id.Length == 0 || !_areasDescribed.Add(id)) return;
-        string text = DescribeArea();
+        if (id.Length == 0) return;
+        // Coming back, or with descriptions off: still that a trial waits here.
+        string text = _areasDescribed.Add(id) && DescribeAreas ? DescribeArea()
+            : TrialOfArea() is { Done: false } ? T("This area has a Trial of Ascendancy, not done yet", "Esta área tiene una Prueba de Ascendencia, sin hacer") : "";
         if (text.Length > 0) _sayQueued(text);
     }
 
@@ -72,6 +74,7 @@ internal sealed partial class Navigator
         string ground = GroundText(PlayerGrid());
         if (ground.Length > 0) parts.Add(ground);
 
+        if (TrialOfArea() is Trials.Trial trial) parts.Add(Trials.Line(trial));
         if (Try(() => area.HasWaypoint, false)) parts.Add(T("It has a waypoint", "Tiene un transportador"));
         var bosses = Try(() => area.Bosses?.Select(b => b?.ToString() ?? "").Where(b => b.Length > 0).ToList(), null);
         if (bosses != null && bosses.Count > 0) { string names = string.Join(", ", bosses); parts.Add(bosses.Count == 1 ? T($"Boss: {names}", $"Jefe: {names}") : T($"Bosses: {names}", $"Jefes: {names}")); }
