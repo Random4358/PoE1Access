@@ -46,27 +46,15 @@ internal sealed partial class Navigator
     // at every wave, 29 Dec 2026.)
     private const float SpikeEdge = 4.5f;
     private const int SpikeHurtMs = 150;        // from the start of the rise (0.23 s measured)
-    private const int SpikeSoonMs = 1500;       // a hit nearer than this is warned of
-    private const float SpikeRouteCells = 18f;  // spikes this near on the way: wait or go
 
     private readonly Dictionary<long, Spike> _spikes = new Dictionary<long, Spike>();
     private readonly List<SpikeRow> _spikeRows = new List<SpikeRow>();
     private readonly Dictionary<int, byte> _spikeWalk = new Dictionary<int, byte>(), _spikeSight = new Dictionary<int, byte>();
-    private long _spikeTickMs, _spikeSaidMs, _spikeAtMs;
-    private long _nextSpikeLookMs;
+    private long _spikeTickMs, _spikeAtMs;
     private Vector2 _spikeToldAt;
     private int _spikeTold;
-    private const int SpikeSpareMs = 600;       // told this long before it is too late
-    private Vector2 _spikeAt, _spikeMove, _spikeTurn;
-    private bool _spikeCourse;                  // more of the way out follows after _spikeTurn
+    private Vector2 _spikeAt, _spikeMove;
     private float _runSpeed = 30f;
-    private enum SpikeCall { None, Wait, Go, Blocked }
-    private SpikeCall _spikeCall;
-    private Vector2? _spikeVia;                 // the safe spot the guide leads to first
-    private long _spikeViaMs = -100000;
-    private bool _spikeViaTold;
-    private int _spikeNoWay;
-    private int _spikeCalls;
 
     private void ResetSpikes()
     {
@@ -74,10 +62,10 @@ internal sealed partial class Navigator
         _spikeRows.Clear();
         _spikeWalk.Clear();
         _spikeSight.Clear();
-        _spikeCall = SpikeCall.None;
-        _spikeCalls = 0;
-        _spikeVia = null;
-        _spikeViaMs = -100000;
+        _run = null;
+        _running = _stopSaid = _noWaySaid = false;
+        _spikeTold = 0;
+        _nextPlanMs = _noWaySinceMs = 0;
     }
 
     // ---- The map: raised spikes are not walls ----
@@ -270,144 +258,222 @@ internal sealed partial class Navigator
         return false;
     }
 
-    /// <summary>Whether you get over the spikes ahead on the route, to the next ground without any
-    /// or to its end, starting at that time.</summary>
-    private bool RunsClear(List<Vector2> way, long start, float speed, int slack)
+    // ---- What you are told ----
+    //
+    // A plan leads from where you stand to ground without spikes on your way (or, with the guide
+    // off, to the nearest): runs, and stops between them on safe ground or in the middle of a trap
+    // that stays in long enough. The trial's second room is a chessboard, two halves taking turns
+    // every 2.5 s with half a second between: no single run crosses it, and the guide's own
+    // shortest way, told on while you should have stood, led into it (29 Dec 2026, two deaths).
+    //   "Spikes, wait, then up, 8" ... "Go" ... "Now right, 5" ... "Stop" ... "Wait, then ..."
+
+    private sealed class SpikeRun
     {
-        float gone = 0, clear = 0;
-        bool been = false;
-        for (int i = 0; i < way.Count; i++)
+        public long Depart;
+        public List<(int X, int Y)> Path;
+        public Vector2 End;
+        public bool Last;           // it ends on safe ground on your way, not at a stop
+    }
+
+    // How long it takes you from "Go" to walking and from "Stop" to standing, learned as you do it:
+    // both words are said that much ahead.
+    private float _goLagMs = 350f, _stopLagMs = 350f;
+    private bool _goSeen, _stopSeen;
+    private SpikeRun _run;
+    private Vector2 _runFrom;
+    private bool _running, _stopSaid, _runGuided;
+    private long _ranAtMs, _stopMs, _nextPlanMs, _noWaySinceMs;
+    private bool _noWaySaid;
+    private long _haltSaidMs;
+
+    /// <summary>You are to stand still: no turns and no guide sound meanwhile.</summary>
+    private bool SpikeHold => _haltSaidMs > 0 && _spikeTickMs - _haltSaidMs < 1500 || _run != null && !_running || _run != null && _stopSaid && !_run.Last;
+
+    /// <summary>The run you are on, for the guide's turns and sound; null without one.</summary>
+    private List<(int X, int Y)> SpikeRoute(Vector2 p)
+    {
+        if (_run == null) return null;
+        var path = _run.Path;
+        int from = NearestOn(path, p, out _);
+        return path.Count - from >= 2 ? path.GetRange(from, path.Count - from) : null;
+    }
+
+    private static int NearestOn(List<(int X, int Y)> path, Vector2 p, out float off)
+    {
+        int nearest = 0;
+        off = float.MaxValue;
+        for (int i = 0; i < path.Count; i++)
         {
-            float d = i == 0 ? 0 : (way[i] - way[i - 1]).Length();
-            gone += d;
-            if (OnSpikes(way[i]))
-            {
-                been = true;
-                clear = 0;
-                if (Hurts(way[i], start + (long)(gone / speed * 1000), slack)) return false;
-            }
-            else if (been && (clear += d) >= 3f) return true;
+            float d = (new Vector2(path[i].X, path[i].Y) - p).Length();
+            if (d < off) { off = d; nearest = i; }
+        }
+        return nearest;
+    }
+
+    private bool PathClear(List<(int X, int Y)> path, Vector2 p, long start, int slack)
+    {
+        int from = NearestOn(path, p, out float off);
+        float gone = off;
+        for (int i = from; i < path.Count; i++)
+        {
+            if (i > from) gone += path[i].X != path[i - 1].X && path[i].Y != path[i - 1].Y ? 1.414f : 1f;
+            if (i % 2 == 0 && Hurts(new Vector2(path[i].X, path[i].Y), start + (long)(gone / _runSpeed * 1000), slack)) return false;
         }
         return true;
     }
 
-    // ---- What you are told ----
+    private void DropRun()
+    {
+        if (_run == null) return;
+        _run = null;
+        _running = _stopSaid = false;
+        _guidePathMs = 0;
+        ResetPrompts();
+    }
 
     private void CallSpikes(long now, Vector2 p)
     {
-        if (!DodgeWarnings || _wasDead) return;
+        bool guided = _guideTarget != null && !_guideWaits;
+        if (!DodgeWarnings || _wasDead) { DropRun(); return; }
+        if (_run != null && _runGuided != guided) DropRun();
         bool on = OnSpikes(p);
-        // Told before you are there, to stand on it and not run past it into the next spikes.
-        if (_spikeVia is Vector2 stop && _guideTarget != null && !_spikeViaTold && _spikeMove.Length() > 12f && (stop - p).Length() < _runSpeed * 0.4f + 3f)
+        bool moving = _spikeMove.Length() > 12f, again = false;
+        if ((p - _spikeToldAt).Length() > 9f) { _spikeToldAt = p; _spikeTold = 0; }
+
+        if (_run != null && !_running)
         {
-            _spikeViaTold = true;
-            _spikeCall = SpikeCall.Wait;
-            SaySpikes(T("Stop here", "Para aquí"));
+            if ((p - _runFrom).Length() > 9f) DropRun();         // you went on, or were pushed
+            else if (now >= _run.Depart - (long)_goLagMs)
+            {
+                _running = true;
+                _goSeen = moving;
+                _spikeTold++;
+                _ranAtMs = now;
+                _guidePathMs = 0;
+                ResetPrompts();
+                SaySpikes(T("Go", "Ya"));
+                return;
+            }
+            else return;
         }
-        if (_spikeVia is Vector2 via && (_guideTarget == null || !on && (via - p).Length() < 6f))
+        else if (_run != null)
         {
-            _spikeVia = null;       // there: on from here
-            _spikeViaTold = false;
-            _spikeViaMs = 0;
-            _guidePathMs = 0;
-            return;
-        }
-        if (_guidePathMs == 0 && _guideTarget != null) return;   // a new way is looked for first
-        List<Vector2> way = GuideWay(p);
-        if (!on)
-        {
-            float ahead = float.MaxValue, gone = 0;
-            for (int i = 1; way != null && i < way.Count && gone <= SpikeRouteCells; i++)
+            // (The walk is measured over the last tenth of a second.)
+            if (!_goSeen && moving) { _goSeen = true; if (now - _ranAtMs < 1500) _goLagMs = Math.Clamp(_goLagMs * 0.6f + (now - _ranAtMs - 80) * 0.4f, 150f, 800f); }
+            if (_stopSaid && !_stopSeen && !moving) { _stopSeen = true; _stopLagMs = Math.Clamp(_stopLagMs * 0.6f + (now - _stopMs - 80) * 0.4f, 100f, 700f); }
+            float left = (_run.End - p).Length();
+            // Not walking yet: from when you will have been.
+            bool nearEnd = _goSeen ? left < _runSpeed * _stopLagMs / 1000f : now - _ranAtMs > _goLagMs + left / _runSpeed * 1000f - _stopLagMs + 100;
+            if (!_run.Last && !_stopSaid && nearEnd)
             {
-                gone += (way[i] - way[i - 1]).Length();
-                if (OnSpikes(way[i])) { ahead = gone; break; }
+                _stopSaid = true;
+                _stopSeen = !moving;
+                _stopMs = now;
+                SaySpikes(T("Stop", "Para"));
             }
-            if (ahead > SpikeRouteCells) { _spikeCall = SpikeCall.None; _spikeCalls = 0; return; }
-            if (!InStepAlong(way)) return;
-            if (_spikeCalls >= 12) return;      // you are staying here
-            bool Good(long at) => RunsClear(way, at, _runSpeed, 150) && RunsClear(way, at, _runSpeed * 0.9f, 100);
-            SpikeCall call;
-            if (Good(now + 200) && Good(now + 500)) call = SpikeCall.Go;
-            else if (_spikeCall == SpikeCall.Go && Good(now + 50)) call = SpikeCall.Go;
-            else
+            // What was just said is let be: nobody turns about in half a second.
+            if (!_stopSaid && now - _ranAtMs < 700) return;
+            NearestOn(_run.Path, p, out float off);
+            if (_run.Last && !on && left < 8f)
             {
-                long period = _spikeRows.Max(r => r.PeriodMs);
-                call = SpikeCall.Blocked;
-                for (long t = 300; t <= period + 300 && call == SpikeCall.Blocked; t += 150)
-                    if (Good(now + t) && Good(now + t + 300)) call = SpikeCall.Wait;
+                DropRun();
+                if (!guided) return;
+                // Over: the guide's way from here, which it would take as known.
+                var onward = BuildLegs(FindPath(p, _guideLastPos));
+                if (onward.Count > 0) _say(T($"Now {onward[0].Dir}, {Steps(onward[0].Len)}", $"Ahora {onward[0].Dir}, {Steps(onward[0].Len)}"));
+                return;
             }
-            // No single run gets you there, as against a wave: from one safe spot to the next.
-            if (call == SpikeCall.Blocked && now - _spikeViaMs > 3000)
-            {
-                _spikeViaMs = now;
-                _spikeVia = NextSafeSpot(way, p, now);
-                _spikeViaTold = false;
-                if (_spikeVia != null) { _guidePathMs = 0; return; }   // the guide looks for the way there
-            }
-            if (call == SpikeCall.Blocked && _spikeVia != null && now - _spikeViaMs < 800) return;
-            if (call == SpikeCall.Blocked && ++_spikeNoWay < 80) return;      // a moment later there may be one
-            if (call != SpikeCall.Blocked) _spikeNoWay = 0;
-            if (call == _spikeCall || call == SpikeCall.Wait && _spikeCall == SpikeCall.Blocked) return;
-            _spikeCall = call;
-            _spikeCalls++;
-            string text = call switch
-            {
-                SpikeCall.Go => T($"Go now, {DirName(ScreenDir(p, WayPoint(way, 24f)))}", $"Ve ahora, {DirName(ScreenDir(p, WayPoint(way, 24f)))}"),
-                SpikeCall.Wait => T("Spikes, wait", "Pinchos, espera"),
-                _ => T("Spikes, no clear run this way", "Pinchos, sin paso libre por aquí"),
-            };
-            SaySpikes(text);
-            return;
+            if (_stopSaid) { if (now - _stopMs < 300 || moving && now - _stopMs < 1000) return; DropRun(); }
+            else if (now - _ranAtMs > 900 && (p - _runFrom).Length() < 4f) DropRun();    // not gone
+            else if (off > 9f) DropRun();
+            else if (!PathClear(_run.Path, p, now + (moving ? 0 : Math.Max(0, (long)_goLagMs - (now - _ranAtMs))), -80)) { again = true; DropRun(); }
+            else return;
         }
 
-        if (!_spikeViaTold) _spikeCall = SpikeCall.None;
-        _spikeCalls = 0;
-        if (now < _nextSpikeLookMs || !_spikes.Values.Where(s => Over(s, p)).All(s => s.Row.InStep)) return;
-        _nextSpikeLookMs = now + 150;
-        // Told twice and you stay: you know.
-        if ((p - _spikeToldAt).Length() > 6f) { _spikeToldAt = p; _spikeTold = 0; }
-        if (_spikeTold >= 2) return;
-        // Just told: time to do it, unless you are already at the turn.
-        if (now - _spikeSaidMs < 1500 && (!_spikeCourse || (_spikeTurn - p).Length() > 5f)) return;
-        bool moving = _spikeMove.Length() > 12f;
-        bool known = way != null && InStepAlong(way);
-        Vector2 on1 = way == null ? Vector2.Zero : WayPoint(way, 12f);
-        if (moving && known && RunsClear(way, now, _runSpeed, 60) && Vector2.Dot(_spikeMove, on1 - p) > 0) return;   // on your way, and it is clear
-        // Going on as you are, when are you hit?
-        int hitMs = -1;
-        Vector2 at = p;
-        for (int t = 0; t <= 6000 && hitMs < 0; t += 100)
+        if (on && _spikeTold >= 4 && now - _ranAtMs > 5000) _spikeTold = 0;     // still among them: told again
+        if (now < _nextPlanMs || _spikeTold >= 4) return;        // told four times and you stay: you know
+        Vector2? goal = null;
+        var rows = _spikeRows.Where(q => q.All.Any(s => Over(s, p))).ToList();
+        if (guided)
         {
-            if (Hurts(at, now + t, 60)) hitMs = t;
-            Vector2 next = at + (moving && t < 1500 ? _spikeMove * 0.1f : Vector2.Zero);
-            if (Walkable((int)next.X, (int)next.Y)) at = next;
+            var path = FindPath(p, _guideLastPos);
+            if (path == null || path.Count < 2) { _nextPlanMs = now + 600; return; }
+            float gone = 0;
+            int firstOn = -1, lastOn = -1;
+            float ahead = 0;
+            for (int i = 0; i < path.Count; i++)
+            {
+                if (i > 0) gone += 1.2f;
+                if (!OnSpikes(new Vector2(path[i].X, path[i].Y))) continue;
+                if (firstOn < 0) { firstOn = i; ahead = gone; }
+                if (lastOn < 0 || i - lastOn < 60) lastOn = i;           // these spikes; the next ones when you are over
+            }
+            // Seen in time to stop before them.
+            if (firstOn < 0 || !on && ahead > _runSpeed * 0.9f + 6f) { _nextPlanMs = now + 100; _noWaySinceMs = 0; _noWaySaid = false; return; }
+            foreach (SpikeRow q in _spikeRows)
+                if (!rows.Contains(q) && Enumerable.Range(firstOn, lastOn - firstOn + 1).Any(i => q.All.Any(s => Over(s, new Vector2(path[i].X, path[i].Y))))) rows.Add(q);
+            int end = Math.Min(path.Count - 1, lastOn + 6);
+            goal = new Vector2(path[end].X, path[end].Y);
         }
-        if (hitMs < 0) return;
-        // The spikes behind a wave stay out for long, so a second and a half can be too late to get
-        // anywhere: told while there is still a way out, and soon there would be none.
-        bool forward = known && RunsClear(way, now + 350, _runSpeed, 60);
-        if (forward)
+        else
         {
-            if (hitMs > SpikeSoonMs && RunsClear(way, now + 350 + SpikeSpareMs, _runSpeed, 60)) return;
-            _spikeSaidMs = now;
-            _spikeTold++;
-            _spikeTurn = on1;
-            string dir = DirName(ScreenDir(p, on1));
-            SaySpikes(T($"Spikes, go on, {dir}", $"Pinchos, sigue, {dir}"));
+            if (!on) return;
+            // Going on as you are, are you hit soon?
+            bool hit = false;
+            Vector2 at = p;
+            int ahead = moving ? 1500 : 2500;
+            for (int t = 0; t <= ahead && !hit; t += 100)
+            {
+                hit = Hurts(at, now + t, 60);
+                Vector2 next = at + (moving ? _spikeMove * 0.1f : Vector2.Zero);
+                if (Walkable((int)next.X, (int)next.Y)) at = next;
+            }
+            if (!hit) { _nextPlanMs = now + 100; return; }
+        }
+
+        // Stand first: the way is told from where you are, not from where you were walking by.
+        if (!on && moving)
+        {
+            if (now - _haltSaidMs > 2500) { _haltSaidMs = now; SaySpikes(T("Spikes, stop", "Pinchos, para")); }
             return;
         }
-        if (!StepOut(p, now, out Vector2 turn, out bool last)) return;
-        // Between two stretches of the way out the next is told at once.
-        bool under = _spikeCourse && now - _spikeSaidMs < 8000 && (_spikeTurn - p).Length() <= 5f;
-        if (!under && hitMs > SpikeSoonMs && StepOut(p, now + SpikeSpareMs, out _, out _)) return;
-        _spikeCourse = !last;
-        if (moving && (turn - p).Length() > 1f && Vector2.Dot(Vector2.Normalize(_spikeMove), Vector2.Normalize(turn - p)) > 0.8f) return;   // you are doing it
-        _spikeSaidMs = now;
-        _spikeTold++;
-        _spikeTurn = turn;
-        string to = DirName(ScreenDir(p, turn));
-        int steps = Steps((turn - p).Length());
-        SaySpikes(T($"Spikes, {to}, {steps}", $"Pinchos, {to}, {steps}"));
+        _haltSaidMs = 0;
+        long began = System.Diagnostics.Stopwatch.GetTimestamp();
+        int delay = (int)_goLagMs + (on ? 100 : 500);
+        SpikeRun run = PlanSpikes(p, now, goal, rows, delay, 150);
+        if (run == null && on) run = PlanSpikes(p, now, null, rows, delay, 150) ?? PlanSpikes(p, now, null, rows, 350, 20, 0f);
+        PluginLog.Write($"Spikes: {(run == null ? "no way" : $"go in {run.Depart - now} ms, {run.Path.Count} cells{(run.Last ? ", then through" : "")}")}, at {_runSpeed:0} cells a second, looked for {System.Diagnostics.Stopwatch.GetElapsedTime(began).TotalMilliseconds:0} ms");
+        if (run == null)
+        {
+            _nextPlanMs = now + 500;
+            if (_noWaySinceMs == 0) _noWaySinceMs = now;
+            if (!on && !_noWaySaid && now - _noWaySinceMs > 3000 && _spikeRows.Any(w => w.InStep))
+            {
+                _noWaySaid = true;
+                SaySpikes(T("Spikes, no clear run this way", "Pinchos, sin paso libre por aquí"));
+            }
+            return;
+        }
+        _noWaySinceMs = 0;
+        _noWaySaid = false;
+        _run = run;
+        _runFrom = p;
+        _runGuided = guided;
+        _stopSaid = false;
+        _guidePathMs = 0;
+        ResetPrompts();
+        var legs = BuildLegs(run.Path);
+        string dir = legs.Count > 0 ? legs[0].Dir : DirName(ScreenDir(p, run.End));
+        int steps = Steps(legs.Count > 0 ? legs[0].Len : (run.End - p).Length());
+        _running = run.Depart - now <= delay + 200;
+        _goSeen = moving;
+        if (_running) _spikeTold++;
+        _ranAtMs = now;
+        // Already going that way: nothing new to say.
+        if (_running && again && moving && legs.Count > 0 && Vector2.Dot(Vector2.Normalize(ScreenDir(p, p + _spikeMove)), legs[0].Way) > 0.9f) return;
+        SaySpikes(_running ? T($"Go {dir}, {steps}", $"Ve {dir}, {steps}")
+            : on ? T($"Wait, then {dir}, {steps}", $"Espera, luego {dir}, {steps}")
+            : T($"Spikes, wait, then {dir}, {steps}", $"Pinchos, espera, luego {dir}, {steps}"));
     }
 
     private void SaySpikes(string text)
@@ -416,226 +482,165 @@ internal sealed partial class Navigator
         PluginLog.Write("Spike call: " + text);
     }
 
-    /// <summary>The guide's way from where you stand, a point every three cells; null without one.</summary>
-    private List<Vector2> GuideWay(Vector2 p)
-    {
-        if (_guideTarget == null || _guideWaits || _guidePath == null || _guidePath.Count < 2) return null;
-        int nearest = 0;
-        float best = float.MaxValue;
-        for (int i = 0; i < _guidePath.Count; i++)
-        {
-            float d = (new Vector2(_guidePath[i].X, _guidePath[i].Y) - p).LengthSquared();
-            if (d < best) { best = d; nearest = i; }
-        }
-        var way = new List<Vector2> { p };
-        for (int i = nearest + 3; i < _guidePath.Count && way.Count < 200; i += 3) way.Add(new Vector2(_guidePath[i].X, _guidePath[i].Y));
-        way.Add(new Vector2(_guidePath[^1].X, _guidePath[^1].Y));
-        return way;
-    }
+    private const float PlanEdge = 2f;          // kept this far from ground that shuts, beside the way
 
-    private static Vector2 WayPoint(List<Vector2> way, float cells)
+    /// <summary>The first run of the soonest way over the spikes, by runs and stops, to the safe
+    /// ground at `goal` (null: to any). Stops are on safe ground or in the middle of a trap. `slack`
+    /// is how many ms the spikes are taken to be earlier and later than they are.</summary>
+    private SpikeRun PlanSpikes(Vector2 p, long now, Vector2? goal, List<SpikeRow> rows, int delay, int slack, float least = 18f)
     {
-        float gone = 0;
-        for (int i = 1; i < way.Count; i++) if ((gone += (way[i] - way[i - 1]).Length()) >= cells) return way[i];
-        return way[^1];
-    }
-
-    /// <summary>Whether the beat of the spikes on this way is known and in step.</summary>
-    private bool InStepAlong(List<Vector2> way)
-    {
-        bool any = false;
-        foreach (SpikeRow row in _spikeRows)
-        {
-            if (!row.All.Any(s => way.Any(w => Over(s, w)))) continue;
-            if (row.PeriodMs <= 0 || !row.InStep) return false;
-            any = true;
-        }
-        return any;
-    }
-
-    /// <summary>The first of the safe spots (ground without spikes) by which you get along this way,
-    /// soonest there, each run between two of them clear at a somewhat slower walk; null without.</summary>
-    private Vector2? NextSafeSpot(List<Vector2> way, Vector2 p, long now)
-    {
-        const int Cell = 3;
-        long began = System.Diagnostics.Stopwatch.GetTimestamp();
-        var known = _spikes.Values.Where(s => s.Row.PeriodMs > 0 && s.Row.InStep).ToList();
-        if (known.Count == 0) return null;
-        int x0 = (int)known.Min(s => s.Min.X) - 12, y0 = (int)known.Min(s => s.Min.Y) - 12;
-        int w = ((int)known.Max(s => s.Max.X) + 12 - x0) / Cell + 1, h = ((int)known.Max(s => s.Max.Y) + 12 - y0) / Cell + 1;
-        if (w > 400 || h > 400) return null;
+        const int Cell = 3, Horizon = 30000, MostNodes = 500000, BucketMs = 100;
+        // The rows on the way, which share a beat; any others are ground to keep off.
+        var near = rows.SelectMany(s => s.All).ToList();
+        if (near.Count == 0) return null;
+        long beat = rows.Max(s => s.PeriodMs);
+        if (beat <= 0) return null;
+        bool oneBeat = rows.Count == 1;
+        int buckets = (int)((oneBeat ? beat : Horizon + 2000) / BucketMs) + 1;
+        // The squares lie so that you stand on one.
+        int left = (int)Math.Min(p.X, near.Min(s => s.Min.X)) - 15, low = (int)Math.Min(p.Y, near.Min(s => s.Min.Y)) - 15;
+        int x0 = (int)p.X - ((int)p.X - left) / Cell * Cell, y0 = (int)p.Y - ((int)p.Y - low) / Cell * Cell;
+        int w = ((int)Math.Max(p.X, near.Max(s => s.Max.X)) + 15 - x0) / Cell + 1, h = ((int)Math.Max(p.Y, near.Max(s => s.Max.Y)) + 15 - y0) / Cell + 1;
+        if (w > 300 || h > 300) return null;
         Vector2 At(int c) => new Vector2(x0 + c % w * Cell, y0 + c / w * Cell);
-        int CellOf(Vector2 v, bool safe)
-        {
-            int cx = (int)Math.Round((v.X - x0) / Cell), cy = (int)Math.Round((v.Y - y0) / Cell), best = -1;
-            float near = float.MaxValue;
-            for (int y = cy - 2; y <= cy + 2; y++)
-                for (int x = cx - 2; x <= cx + 2; x++)
-                {
-                    if (x < 0 || y < 0 || x >= w || y >= h) continue;
-                    Vector2 a = At(y * w + x);
-                    if (!Passable((int)a.X, (int)a.Y)) continue;
-                    float d = (a - v).Length() + (safe && OnSpikes(a) ? 100f : 0f);
-                    if (d < near) { near = d; best = y * w + x; }
-                }
-            return best;
-        }
-        // Which spikes cover each spot, and the safe spots that hang together (from 1).
+        int start = ((int)p.Y - y0) / Cell * w + ((int)p.X - x0) / Cell;
+
         var ground = new bool[w * h];
         var cover = new Spike[w * h][];
-        var spot = new int[w * h];
+        var beside = new Spike[w * h][];       // spikes within a few cells of it
         for (int c = 0; c < ground.Length; c++)
         {
             Vector2 a = At(c);
-            if (!(ground[c] = Passable((int)a.X, (int)a.Y))) continue;
-            var over = _spikes.Values.Where(s => Over(s, a)).ToArray();
-            if (over.Length > 0) cover[c] = over;
+            if (!(ground[c] = Passable((int)a.X, (int)a.Y) || c == start)) continue;
+            if (_spikeRows.Count > rows.Count && c != start && _spikes.Values.Any(s => !rows.Contains(s.Row) && Over(s, a))) { ground[c] = false; continue; }
+            List<Spike> over = null, next = null;
+            float edge = c == start ? 0.5f : PlanEdge;       // where you are, only what is really under you
+            foreach (Spike s in near)
+            {
+                if (a.X >= s.Min.X - 2f && a.X <= s.Max.X + 2f && a.Y >= s.Min.Y - 2f && a.Y <= s.Max.Y + 2f) (next ??= new List<Spike>()).Add(s);
+                if (a.X >= s.Min.X + SpikeEdge - edge && a.X <= s.Max.X - SpikeEdge + edge && a.Y >= s.Min.Y + SpikeEdge - edge && a.Y <= s.Max.Y - SpikeEdge + edge)
+                    (over ??= new List<Spike>()).Add(s);
+            }
+            if (next != null) beside[c] = next.ToArray();
+            if (over != null) cover[c] = over.ToArray();
         }
-        IEnumerable<int> Next(int c)
+        bool Hit(int c, long time, int slack) => Struck(cover[c], time, slack);
+        bool Struck(Spike[] by, long time, int slack)
         {
-            int cx = c % w, cy = c / w;
-            Vector2 a = At(c);
-            for (int dy = -1; dy <= 1; dy++)
-                for (int dx = -1; dx <= 1; dx++)
-                {
-                    int x = cx + dx, y = cy + dy;
-                    if (dx == 0 && dy == 0 || x < 0 || y < 0 || x >= w || y >= h || !ground[y * w + x]) continue;
-                    if (Passable((int)a.X + dx, (int)a.Y + dy) && Passable((int)a.X + 2 * dx, (int)a.Y + 2 * dy)) yield return y * w + x;
-                }
-        }
-        int spots = 0;
-        for (int c = 0; c < ground.Length; c++)
-        {
-            if (!ground[c] || cover[c] != null || spot[c] != 0) continue;
-            spots++;
-            var flood = new Stack<int>();
-            flood.Push(c);
-            spot[c] = spots;
-            while (flood.Count > 0)
-                foreach (int n in Next(flood.Pop()))
-                    if (cover[n] == null && spot[n] == 0) { spot[n] = spots; flood.Push(n); }
-        }
-        // Where the way leaves the spikes for good, or its end among them.
-        int lastOn = way.FindLastIndex(OnSpikes);
-        int goal = CellOf(way[Math.Min(way.Count - 1, lastOn + 2)], lastOn + 1 < way.Count), start = CellOf(p, true);
-        if (goal < 0 || start < 0 || spot[start] == 0) return null;
-        int goalSpot = spot[goal];
-
-        bool Hit(int c, long time)
-        {
-            foreach (Spike s in cover[c])
+            foreach (Spike s in by)
             {
                 long period = s.Row.PeriodMs;
-                if (period <= 0 || s.RiseMs <= 0) return true;
+                if (period <= 0 || !s.Row.InStep || s.RiseMs <= 0) return true;
                 long phase = ((time - s.RiseMs) % period + period) % period;
-                if (phase > period - 150) phase -= period;
-                if (phase >= SpikeHurtMs - 150 && phase <= s.OutMs + 150) return true;
+                if (phase > period - slack) phase -= period;
+                if (phase >= SpikeHurtMs - slack && phase <= s.OutMs - 100 + slack) return true;
             }
             return false;
         }
-        float speed = _runSpeed * 0.9f;
-        long beat = known.Max(s => s.Row.PeriodMs);
-        var reached = new Dictionary<int, long> { [spot[start]] = now };     // safe spot -> soonest there
-        var entry = new Dictionary<int, int> { [spot[start]] = start };
-        var first = new Dictionary<int, int>();                              // -> the first spot on the way to it
-        var todo = new PriorityQueue<int, long>();
-        todo.Enqueue(spot[start], now);
-        var done = new HashSet<int>();
-        var cost = new float[w * h];
-        int end = 0;
-        while (end == 0 && todo.TryDequeue(out int from, out _))
+        // Where you may stand and wait: safe ground beside spikes, the middle of a single trap.
+        bool Stand(int c)
         {
-            if (!done.Add(from)) continue;
-            if (from == goalSpot && goalSpot != 0) { end = from; break; }
-            for (long leave = reached[from] + 400; leave <= reached[from] + 400 + beat; leave += 400)
+            if (c == start) return true;
+            Vector2 a = At(c);
+            if (Clearance((int)a.X, (int)a.Y) < 4) return false;
+            if (cover[c] == null) return c % w % 2 == 0 && c / w % 2 == 0 && near.Any(s => Math.Abs(s.G.X - a.X) < 26f && Math.Abs(s.G.Y - a.Y) < 26f);
+            return cover[c].Length == 1 && Math.Abs(cover[c][0].G.X - a.X) <= 2.5f && Math.Abs(cover[c][0].G.Y - a.Y) <= 2.5f;
+        }
+        int goalCell = -1;
+        if (goal is Vector2 g)
+        {
+            float best = 15f;
+            for (int c = 0; c < ground.Length; c++)
             {
-                Array.Fill(cost, float.MaxValue);
-                var open = new PriorityQueue<int, float>();
-                cost[entry[from]] = 0;
-                open.Enqueue(entry[from], 0);
-                while (open.TryDequeue(out int c, out float d))
-                {
-                    if (d > cost[c]) continue;
-                    int here = spot[c];
-                    if (here != 0 && here != from || c == goal && goalSpot == 0)
-                    {
-                        int to = here != 0 ? here : -1;
-                        long at = leave + (long)(d / speed * 1000);
-                        if (!reached.TryGetValue(to, out long sooner) || at < sooner)
-                        {
-                            reached[to] = at;
-                            entry[to] = c;
-                            first[to] = from == spot[start] ? to : first[from];
-                            if (to == -1) end = -1; else todo.Enqueue(to, at);
-                        }
-                        continue;
-                    }
-                    Vector2 a = At(c);
-                    foreach (int n in Next(c))
-                    {
-                        Vector2 b = At(n);
-                        float nd = d + (b - a).Length() + (Clearance((int)b.X, (int)b.Y) < 5 ? 0.5f : 0f);
-                        if (nd >= cost[n] || cover[n] != null && Hit(n, leave + (long)(nd / speed * 1000))) continue;
-                        cost[n] = nd;
-                        open.Enqueue(n, nd);
-                    }
-                }
+                if (!ground[c]) continue;
+                float d = (At(c) - g).Length() + (cover[c] != null ? 8f : 0f);
+                if (d < best) { best = d; goalCell = c; }
             }
+            if (goalCell < 0) return null;
         }
-        PluginLog.Write($"Spikes: {spots} safe spots, {(end == 0 ? "no way by them" : $"on in {(reached[end] - now) / 1000.0:0.0} s")}, at {_runSpeed:0} cells a second, looked for {System.Diagnostics.Stopwatch.GetElapsedTime(began).TotalMilliseconds:0} ms");
-        if (end == 0 || !first.TryGetValue(end, out int hop)) return null;
-        if (hop == -1) return At(goal);
-        // Not its very edge: a spot with only safe ground around it, if there is one near.
-        Vector2 into = At(entry[hop]);
-        var inner = Enumerable.Range(0, ground.Length).Where(c => spot[c] == hop && (At(c) - into).Length() < 15f && Next(c).All(n => cover[n] == null) && Next(c).Count() >= 5)
-            .OrderBy(c => (At(c) - into).Length()).Select(c => (Vector2?)At(c)).FirstOrDefault();
-        return inner ?? into;
-    }
-
-    /// <summary>The nearest ground you reach unhurt and where nothing comes up for a while: beside
-    /// the spikes, else where they have just gone in. Gives the end of the first straight stretch.</summary>
-    private bool StepOut(Vector2 p, long now, out Vector2 turn, out bool last)
-    {
-        const int Cell = 3, Around = 70;
-        turn = p;
-        last = true;
-        var cost = new Dictionary<(int, int), float> { [(0, 0)] = 0 };
-        var from = new Dictionary<(int, int), (int, int)>();
-        var open = new PriorityQueue<(int X, int Y), float>();
-        open.Enqueue((0, 0), 0);
-        Vector2 At((int X, int Y) c) => p + new Vector2(c.X * Cell, c.Y * Cell);
-        (int X, int Y)? found = null;
-        while (open.TryDequeue(out var c, out float d))
+        // Any ground that hangs together with the goal's will do.
+        var there = new bool[w * h];
+        if (goalCell >= 0)
         {
-            if (d > cost[c]) continue;
-            if (c != (0, 0) && !OnSpikes(At(c))) { found = c; break; }
-            // Without any in reach, ground the spikes have just left: the longest rest there is.
-            long there = now + 350 + (long)(d / _runSpeed * 1000);
-            if (found == null && c != (0, 0) && !HurtsWithin(At(c), there, 4000, 60)) found = c;
-            for (int dy = -1; dy <= 1; dy++)
-                for (int dx = -1; dx <= 1; dx++)
+            there[goalCell] = true;
+            var flood = new Stack<int>();
+            if (cover[goalCell] == null) flood.Push(goalCell);
+            while (flood.Count > 0)
+            {
+                int c = flood.Pop();
+                foreach (int n in new[] { c - 1, c + 1, c - w, c + w })
+                    if (n >= 0 && n < ground.Length && Math.Abs(n % w - c % w) <= 1 && ground[n] && cover[n] == null && !there[n]) { there[n] = true; flood.Push(n); }
+            }
+            if (there[start]) { Array.Clear(there); there[goalCell] = true; }     // round about on safe ground
+        }
+        else for (int c = 0; c < ground.Length; c++) there[c] = ground[c] && cover[c] == null;
+
+        int rest = (int)(_stopLagMs + _goLagMs) + 400;
+        var nodes = new List<(int Cell, long Time, int From, int Dir, bool Waits, long Since, int At)>();
+        var open = new PriorityQueue<int, float>();
+        var seen = new bool[(long)ground.Length * 2 * buckets];
+        void Add(int c, long time, int from, int dir, bool waits, float cost, long since, int at) { nodes.Add((c, time, from, dir, waits, since, at)); open.Enqueue(nodes.Count - 1, cost); }
+        Add(start, now, -1, -1, true, 0, now, start);
+        int end = -1;
+        while (open.TryDequeue(out int k, out float cost) && nodes.Count < MostNodes)
+        {
+            var (c, time, from, dir, waits, since, setOff) = nodes[k];
+            // The same place at the same point of the beat: the first there is the best.
+            long key = Math.Min(buckets - 1, (oneBeat ? (time - now) % beat : time - now) / BucketMs) * ground.Length * 2 + c + (waits ? ground.Length : 0);
+            if (seen[key]) continue;
+            seen[key] = true;
+            if (there[c] && from >= 0 && !waits) { end = k; break; }
+            if (time - now > Horizon) continue;
+            // No run shorter than half a second: by ear you cannot stop sooner.
+            if (Stand(c) && (waits || (At(c) - At(setOff)).Length() >= least) && (cover[c] == null || !Hit(c, time + 100, slack)) && (cover[c] != null || !waits || time - now < 12000))
+            {
+                Vector2 a = At(c);
+                // Not at the very edge, and in a trap's middle: said with some room for a late stop.
+                float poor = waits ? 0 : 350 + (cover[c] != null ? 100 + 25 * Math.Max(Math.Abs(cover[c][0].G.X - a.X), Math.Abs(cover[c][0].G.Y - a.Y))
+                    : near.Any(s => Math.Abs(s.G.X - a.X) < 19f && Math.Abs(s.G.Y - a.Y) < 19f) ? 300 : 0);
+                Add(c, time + 100, k, -1, true, cost + 100 + poor, waits ? since : time, c);
+            }
+            // A stop takes its time: to stand, to hear the next word, to set off.
+            if (waits && from >= 0 && time - since < (c == start ? delay : rest)) continue;
+            if (waits) since = time;
+            if (from < 0) { if (cover[c] == null) continue; time = since = now + delay; }     // no time to stand: as soon as you can
+            int cx = c % w, cy = c / w;
+            Vector2 v = At(c);
+            for (int dy = -1, i = 0; dy <= 1; dy++)
+                for (int dx = -1; dx <= 1; dx++, i++)
                 {
-                    if (dx == 0 && dy == 0) continue;
-                    var n = (c.X + dx, c.Y + dy);
-                    if (Math.Abs(n.Item1) > Around || Math.Abs(n.Item2) > Around) continue;
-                    Vector2 g = At(n);
-                    if (!Passable((int)g.X, (int)g.Y) || !LineWalkable(At(c), g)) continue;
-                    float nd = d + Cell * (dx != 0 && dy != 0 ? 1.414f : 1f) + (Clearance((int)g.X, (int)g.Y) < 5 ? 1.5f : 0f);   // not along the walls
-                    if (cost.TryGetValue(n, out float o) && o <= nd) continue;
-                    if (Hurts(g, now + 350 + (long)(nd / _runSpeed * 1000), 50)) continue;
-                    cost[n] = nd;
-                    from[n] = c;
-                    open.Enqueue(n, nd);
+                    int x = cx + dx, y = cy + dy, n = y * w + x;
+                    if (dx == 0 && dy == 0 || x < 0 || y < 0 || x >= w || y >= h || !ground[n]) continue;
+                    if (!Walkable((int)v.X + dx, (int)v.Y + dy) || !Walkable((int)v.X + 2 * dx, (int)v.Y + 2 * dy)) continue;
+                    float len = Cell * (dx != 0 && dy != 0 ? 1.414f : 1f);
+                    long at = time + (long)(len / _runSpeed * 1000);
+                    // The longer the run, the less sure when you are where.
+                    if (cover[n] != null && Hit(n, at, slack + (int)Math.Min(150, (at - since) * 0.08f))) continue;
+                    // Few turns, least of all among spikes, and not along the walls.
+                    float more = (at - time) + (dir >= 0 && dir != i ? cover[n] != null ? 1500 : 800 : 0) + (Clearance(x0 + x * Cell, y0 + y * Cell) < 5 ? 15 : 0)
+                        + (beside[n] != null && Struck(beside[n], at, 0) ? 150 : 0);           // nor beside spikes that are out
+                    Add(n, at, k, i, false, cost + more, since, setOff);
                 }
         }
-        if (found == null) return false;
-        // In real stretches, as the guide tells them: no step or two round a corner.
-        var path = new List<(int X, int Y)>();
-        for (var k = found.Value; ; k = from[k]) { Vector2 g = At(k); path.Insert(0, ((int)g.X, (int)g.Y)); if (k == (0, 0)) break; }
-        turn = At(found.Value);
-        var legs = BuildLegs(path);
-        if (legs.Count > 1) { turn = legs[0].End; last = false; }
-        return true;
+        if (end < 0) return null;
+        var chain = new List<int>();
+        for (int k = end; k >= 0; k = nodes[k].From) chain.Add(k);
+        chain.Reverse();
+        int go = chain.FindIndex(k => !nodes[k].Waits);          // the first step away
+        if (go <= 0) return null;
+        int stop = chain.FindIndex(go, k => nodes[k].Waits);
+        var run = new SpikeRun { Last = stop < 0, Path = new List<(int X, int Y)>() };
+        run.Depart = nodes[chain[go - 1]].From < 0 ? now + delay : nodes[chain[go - 1]].Time;
+        Vector2 last = At(nodes[chain[go - 1]].Cell);
+        run.Path.Add(((int)last.X, (int)last.Y));
+        for (int i = go; i < (stop < 0 ? chain.Count : stop); i++)
+        {
+            Vector2 to = At(nodes[chain[i]].Cell), step = (to - last) / Cell;
+            for (int j = 1; j <= Cell; j++) run.Path.Add(((int)(last.X + step.X * j), (int)(last.Y + step.Y * j)));
+            last = to;
+        }
+        run.End = last;
+        return run;
     }
 
     /// <summary>A row of spikes is named once, not trap by trap; null when it was just named, the

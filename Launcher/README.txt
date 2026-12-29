@@ -213,16 +213,20 @@ A new line in the game's quest tracker (the next step of a quest) is said as it 
 "Quest: ..."; turn this off with "Say new quest objectives as they appear".
 
 TRIALS OF ASCENDANCY AND THE LABYRINTH
-Spikes rise and go in to a steady beat, often one after another like a wave. The mod learns the
-beat by watching for one or two rounds (about ten seconds), then, with the guide on: "Spikes, wait"
-before spikes on your way, and "Go now, down left" when you can run all the way across without
-being hit. When no single run is long enough, as
-against a wave, it leads you to the next ground without spikes ("Stop here") and on from there. "Spikes, no
-clear run this way" means there is no way at your speed. If you
-are on their ground and about to be hit you hear the way and the steps to safe ground ("Spikes,
-right, 4"), also with the guide off, or "Spikes, go on, left" when going on is safe. The waits
-reckon with how fast you walk. A wave is outrun by running behind it, the way it goes. Spikes in
-a row are named once ("16 spike traps in a row"). (NOT PLAYED WITH YET; "Dodge warning" setting.)
+Spikes rise and go in to a steady beat, one after another like a wave or in two halves that take
+turns. The mod learns the beat by watching for one or two rounds (10 to 15 seconds). With the
+guide on it then leads you over them by runs and stops:
+  "Spikes, stop"                  stand still: spikes ahead
+  "Spikes, wait, then up, 8"      stay; the next run goes up, about 8 steps
+  "Go"                            run now, and keep going until the next word
+  "Now right, 5"                  turn while running
+  "Stop"                          stand still: here nothing comes up for now
+  "Go left, 8"                    at once: where you stand is about to be hit
+  "Spikes, no clear run this way" no way at your speed
+While you are to stand, the guide's sound and its turns are silent. "Go" and "Stop" come a little
+early, by how fast you answer, which it learns. With the guide off you are told the way off the
+spikes when they are about to hit you. Spikes in a row are named once ("16 spike traps in a row").
+("Dodge warning" setting. NOT PLAYED WITH YET.)
 Traps have a scanner kind of their own, Traps, and a trap ticks from its side (a quick metallic
 double tick) when you are about to walk into it: close, where the left stick points, or right
 beside you. When a trap close to you is about to strike (spikes coming up, a jet firing, a blade

@@ -2300,7 +2300,10 @@ internal sealed partial class Navigator
         // About half a second before the turn (never before half the leg is walked): the next leg.
         if (_legPrompted || k + 1 >= _guideLegs.Count) return;
         float lead = Math.Max(3f, _speed * 0.5f);
-        if (toTurn > lead || toTurn > _legStartLen / 2) return;
+        // Among spikes a turn half a second early is another trap: timed by how fast you answer.
+        if (_run != null) lead = Math.Max(3f, _runSpeed * _goLagMs / 1000f);
+        if (_run != null && !_goSeen && now - _ranAtMs < toTurn / _runSpeed * 1000f) return;      // not set off yet
+        if (toTurn > lead || _run == null && toTurn > _legStartLen / 2) return;
 
         Leg next = _guideLegs[k + 1];
         _legPrompted = true;
@@ -2346,8 +2349,7 @@ internal sealed partial class Navigator
         if (_scanChoice == null) return;
         _guideTarget = _scanChoice;
         _guideWaits = false;
-        _spikeVia = null;
-        _spikeViaMs = -100000;
+        DropRun();
         if (_guideTarget.E != null && ReviverAlerts && IsReviver(_guideTarget.E)) _guideTarget.ReviverId = Try(() => (long)_guideTarget.E.Id, 0L);
         _guideCat = _guideTarget.Cat;
         _guideItemName = itemName;
@@ -2404,8 +2406,9 @@ internal sealed partial class Navigator
         if (_guidePathMs == 0 || now - _guidePathMs > (_guidePath == null ? 3000 : 700))
         {
             long began = System.Diagnostics.Stopwatch.GetTimestamp();
-            _guidePath = FindPath(p, _spikeVia ?? _guideLastPos);   // by a safe spot among spikes (Spikes.cs)
-            _guideGap = _pathGap;
+            var run = SpikeRoute(p);                  // over spikes by the plan, not the shortest way (Spikes.cs)
+            _guidePath = run ?? FindPath(p, _guideLastPos);
+            _guideGap = run != null ? 0f : _pathGap;
             _guideLegs = BuildLegs(_guidePath);
             // A long way across a large area takes longer to find: looked for less often.
             _guidePathMs = now + Math.Min(1500, 5 * (long)System.Diagnostics.Stopwatch.GetElapsedTime(began).TotalMilliseconds);
@@ -2431,6 +2434,7 @@ internal sealed partial class Navigator
                 _guideTarget = null;
                 return;
             }
+            if (SpikeHold) return;                    // you are to stand: no turn and no sound to go by
             if (RoutePrompts) RoutePrompt(now, p, nearest);
         }
         else
