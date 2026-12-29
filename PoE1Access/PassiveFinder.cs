@@ -309,9 +309,32 @@ public partial class PoE1AccessCore
     // more per node along the links through nodes you do not have. Counted from your nodes, not
     // from the game's "can be allocated", which is false everywhere while you have no point to
     // spend (seen 21 Nov 2026). Parents give the line taken (0: next to your nodes).
+    // Kept until something it was counted from changes: asking the game about all 2400 nodes took
+    // 65 to 110 ms, on every node not linked (29 Dec 2026). The nodes one point away are asked
+    // again each time (a few dozen): taking a node or giving it back, or a point to spend, shows
+    // there. With none of them, it is counted again every few seconds.
+    private (object Elements, object Links, HashSet<ushort> Have, List<(Element E, bool Can)> Edge, long Ms, Dictionary<long, int> Cost, Dictionary<long, long> Parents) _costs;
+
+    private static bool CanTake(Element e) => Try(() => e.AsObject<TreePassiveElement>().CanAllocate, false);
+
     private Dictionary<long, int> PassiveCosts(Dictionary<long, Element> elements, Dictionary<long, List<long>> links, out Dictionary<long, long> parents)
     {
-        var allocated = TreeHave() ?? new HashSet<ushort>();
+        var have = TreeHave() ?? new HashSet<ushort>();
+        long now = Environment.TickCount64;
+        if (_costs.Cost != null && ReferenceEquals(_costs.Elements, elements) && ReferenceEquals(_costs.Links, links) && _costs.Have.SetEquals(have) &&
+            (_costs.Edge.Count > 0 ? _costs.Edge.All(x => CanTake(x.E) == x.Can) : now - _costs.Ms < 3000))
+        {
+            parents = _costs.Parents;
+            return _costs.Cost;
+        }
+        var cost = CountPassiveCosts(elements, links, have, out parents);
+        var edge = cost.Where(kv => kv.Value == 1 && elements.ContainsKey(kv.Key)).Select(kv => (elements[kv.Key], CanTake(elements[kv.Key]))).ToList();
+        _costs = (elements, links, new HashSet<ushort>(have), edge, now, cost, parents);
+        return cost;
+    }
+
+    private Dictionary<long, int> CountPassiveCosts(Dictionary<long, Element> elements, Dictionary<long, List<long>> links, HashSet<ushort> allocated, out Dictionary<long, long> parents)
+    {
         var cost = new Dictionary<long, int>();
         parents = new Dictionary<long, long>();
         var queue = new Queue<long>();
@@ -321,7 +344,7 @@ public partial class PoE1AccessCore
         foreach (var kv in _passiveIdOfRow)
             if (allocated.Contains(kv.Value) && (elements.ContainsKey(kv.Key) || links.ContainsKey(kv.Key))) { cost[kv.Key] = 0; queue.Enqueue(kv.Key); }
         foreach (var kv in elements)
-            if (!cost.ContainsKey(kv.Key) && Try(() => kv.Value.AsObject<TreePassiveElement>().CanAllocate, false))
+            if (!cost.ContainsKey(kv.Key) && CanTake(kv.Value))
             { cost[kv.Key] = 1; parents[kv.Key] = 0; queue.Enqueue(kv.Key); }
         while (queue.Count > 0)
         {

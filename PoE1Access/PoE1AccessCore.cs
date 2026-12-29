@@ -1803,6 +1803,22 @@ public partial class PoE1AccessCore : BaseSettingsPlugin<PoE1AccessSettings>
     private readonly HashSet<string> _newTextLogged = new HashSet<string>(StringComparer.Ordinal);
     private const int TabSelectedValue = 0x100;
 
+    private readonly Dictionary<long, (int Kids, bool Is)> _treeCanvas = new Dictionary<long, (int, bool)>();
+
+    /// <summary>The element a passive tree is drawn on: hundreds of groups holding its nodes. The
+    /// hover reader reads the nodes; walking some 3000 elements here on every scan held up all
+    /// speech by 100 to 150 ms (29 Dec 2026).</summary>
+    private bool IsTreeCanvas(Element e, IList<Element> kids)
+    {
+        if (kids.Count < 100) return false;
+        if (_treeCanvas.TryGetValue(e.Address, out var known) && known.Kids == kids.Count) return known.Is;
+        bool Node(Element x) => Try(() => UiText.TypeOf(Mem, x) == ElementType.PassivePoint, false);
+        bool result = kids.Take(100).Any(k => Node(k) || (Try<IList<Element>>(() => k.Children, null) is { Count: > 0 } inside && Node(inside[0])));
+        if (_treeCanvas.Count > 200) _treeCanvas.Clear();
+        _treeCanvas[e.Address] = (kids.Count, result);
+        return result;
+    }
+
     private void PollFocus(long now)
     {
         if (now < _nextFocusPollMs) return;
@@ -1832,9 +1848,11 @@ public partial class PoE1AccessCore : BaseSettingsPlugin<PoE1AccessSettings>
             elements[e.Address] = (e, path);
 
             IList<Element> kids = Try<IList<Element>>(() => e.Children, null);
-            if (kids == null || kids.Count > 3000) continue;
+            if (kids == null || kids.Count > 3000 || IsTreeCanvas(e, kids)) continue;
             for (int i = kids.Count - 1; i >= 0; i--) stack.Push((kids[i], path + "/" + i, depth + 1));
         }
+        // The rest of the mod gets its turn before the next scan, however long this one took.
+        _nextFocusPollMs = Math.Max(_nextFocusPollMs, _clock.ElapsedMilliseconds + 60);
 
         // A menu or screen just opened: say what is selected in it from the start.
         if (_initialFocusPending != 0)
@@ -2365,10 +2383,27 @@ public partial class PoE1AccessCore : BaseSettingsPlugin<PoE1AccessSettings>
     // Hover reader
     // ===================================================================
 
+    private const int TreeHoverDelayMs = 25;
+    private bool _hoverPassive;   // a passive tree's node is under the cursor
+    private long _hoverChangedMs, _hoverComposeMs;
+
+    // A node is said in two: its name and state at once, the rest when you are still on it a
+    // moment later. Sent whole, moving quickly gave the screen reader a long text per node passed,
+    // and it could not keep up (29 Dec 2026).
+    private const int NodeRestMs = 350;   // the name is still being spoken then
+    private long _nodeSaid, _nodeRestAtMs;
+    private string _nodeRest = "";
+
+    private static (string Head, string Tail) NodeInTwo(string text, string first)
+    {
+        if (first.Length == 0 || text.Length <= first.Length || !text.StartsWith(first, StringComparison.Ordinal)) return (text, "");
+        return (first, text.Substring(first.Length).TrimStart('.', ' ', '\n', ','));
+    }
+
     private void PollHover(long now)
     {
         if (now < _nextHoverPollMs) return;
-        _nextHoverPollMs = now + 80;
+        _nextHoverPollMs = now + (_hoverPassive ? 25 : 80);
 
         string text;
         try { text = ReadHoverText(now); }
@@ -2386,6 +2421,13 @@ public partial class PoE1AccessCore : BaseSettingsPlugin<PoE1AccessSettings>
 
         long stableFor = now - _pendingSinceMs;
 
+        // The rest of a node, once you have stayed on it.
+        if (_nodeRest.Length > 0)
+        {
+            if (!_hoverPassive || _hoverKeyHover != _nodeSaid || _hoverQuiet) _nodeRest = "";
+            else if (now >= _nodeRestAtMs) { string rest = _nodeRest; _nodeRest = ""; string whole = _lastHoverSpoken; Say(rest, false); _lastSpoken = whole; }
+        }
+
         if (text.Length == 0)
         {
             // Nothing under the cursor for a moment: allow the next hover to be announced again.
@@ -2393,8 +2435,13 @@ public partial class PoE1AccessCore : BaseSettingsPlugin<PoE1AccessSettings>
             return;
         }
 
-        if (stableFor >= Settings.HoverDelayMs.Value && text != _lastHoverSpoken && !PriceAwaited)
+        // A tree's nodes are read almost at once: a new one cuts off the last anyway.
+        int wait = _hoverPassive ? Math.Min(TreeHoverDelayMs, Settings.HoverDelayMs.Value) : Settings.HoverDelayMs.Value;
+        // Another node is said even when it reads the same as the last.
+        bool newNode = _hoverPassive && _hoverKeyHover != _nodeSaid;
+        if (stableFor >= wait && (text != _lastHoverSpoken || newNode) && !PriceAwaited)
         {
+            if (_hoverQuiet && _hoverPassive) _nodeSaid = _hoverKeyHover;
             // A dialogue's options are read one at a time by PollDialogue, not as one list.
             if (IsWholeOptionList(text) || IsWorldMapText(text) || _hoverQuiet || IsFateCardText(text)) { _lastHoverSpoken = text; return; }
             // The same item, put into the sale or taken out: that is said by itself (Selling.cs).
@@ -2402,7 +2449,12 @@ public partial class PoE1AccessCore : BaseSettingsPlugin<PoE1AccessSettings>
             _lastHoverSpoken = text;
             if (onlySale) return;
             MenuMoved();
-            Say(text, true);
+            var (head, tail) = newNode ? NodeInTwo(text, _tipLines.Count > 0 ? _tipLines[0] : "") : (text, "");
+            Say(head, true);
+            _lastSpoken = text;
+            (_nodeRest, _nodeRestAtMs) = (tail, now + NodeRestMs);
+            _nodeSaid = _hoverPassive ? _hoverKeyHover : 0;
+            if (_hoverPassive) PluginLog.Write($"Tree: said {_clock.ElapsedMilliseconds - _hoverChangedMs} ms after the move, {_hoverComposeMs} of them reading the node");
             if (_hoverGeneric) TooltipAnchor(_hoverKeyHover, text);
         }
     }
@@ -2424,6 +2476,7 @@ public partial class PoE1AccessCore : BaseSettingsPlugin<PoE1AccessSettings>
         {
             _hoverKeyHover = 0;
             _hoverKeyTip = 0;
+            _hoverPassive = false;
             return "";
         }
 
@@ -2434,7 +2487,10 @@ public partial class PoE1AccessCore : BaseSettingsPlugin<PoE1AccessSettings>
         if (hoverKey == _hoverKeyHover && tipKey == _hoverKeyTip && now - _hoverCachedAtMs < 1000 && !PriceAwaited)
             return _hoverText;
 
+        if (hoverKey != _hoverKeyHover) _hoverChangedMs = now;
+        long composeFrom = _clock.ElapsedMilliseconds;
         string text = ComposeHoverText(hover, hoverOk, tip, tipOk);
+        _hoverComposeMs = _clock.ElapsedMilliseconds - composeFrom;
 
         _hoverKeyHover = hoverKey;
         _hoverKeyTip = tipKey;
@@ -2456,6 +2512,7 @@ public partial class PoE1AccessCore : BaseSettingsPlugin<PoE1AccessSettings>
         if (tipOk) CollectText(tip, 10, tipParts);
 
         _hoverQuiet = false;   // set again by DescribePassive for the finder's node
+        _hoverPassive = type == ElementType.PassivePoint;
         _hoverGeneric = false;   // items, passives and slots have their own tooltips
         if (type == ElementType.PassivePoint)
         {
@@ -2629,18 +2686,22 @@ public partial class PoE1AccessCore : BaseSettingsPlugin<PoE1AccessSettings>
         if (guide.Length == 0 && treeOf == null) guide = Try(() => BuildGuideLine(skill.Address), "");
         if (guide.Length > 0) parts.Add(guide);
 
-        // What the node does: the game's own tooltip text when it can be found on screen,
-        // otherwise the node's stats in plain words.
-        var lines = tipParts.Count > 0 ? tipParts : FindTooltipLines(name, hover);
+        // What the node does, in the game's own words from its files. Only when one is not known
+        // there is the tooltip looked for on screen: that goes through the whole interface (up to
+        // 70 ms) and finds nothing with a controller (29 Dec 2026).
+        var stats = Try(() => skill.Stats.ToList(), new List<(ExileCore.PoEMemory.FilesInMemory.StatsDat.StatRecord, int)>())
+            .Where(s => s.Item2 != 0)   // a stat of 0 does nothing ("0% increased ..." was said)
+            .Select(s => (Stat: s.Item1, Value: s.Item2, Game: Try(() => TreeStatText(s.Item1, s.Item2), new List<string>()))).ToList();
+        var lines = tipParts.Count > 0 ? tipParts
+            : stats.Count > 0 && stats.All(s => s.Game.Count > 0) ? new List<string>() : FindTooltipLines(name, hover);
         int before = parts.Count;
         foreach (string line in lines)
             if (!string.Equals(line, name, StringComparison.OrdinalIgnoreCase))
                 parts.Add(line);
         if (parts.Count == before)
-            foreach (var (stat, value) in Try(() => skill.Stats.ToList(), new List<(ExileCore.PoEMemory.FilesInMemory.StatsDat.StatRecord, int)>()))
+            foreach (var (stat, value, game) in stats)
             {
                 // The game's own words when known (keystones' rules too), else the stat in words.
-                var game = Try(() => TreeStatText(stat, value), new List<string>());
                 if (game.Count > 0) { parts.AddRange(game); continue; }
                 string s = StatWords(stat?.Key, value);
                 if (s.Length > 0) parts.Add(s);

@@ -28,25 +28,26 @@ New-Item -ItemType Directory -Force $dist, $work | Out-Null
 # 1. Plugin (built from a copy, so no build output lands in the source folder)
 $pluginSrc = Join-Path $work "plugin-src"
 Copy-Item (Join-Path $root "PoE1Access") $pluginSrc -Recurse
-dotnet build (Join-Path $pluginSrc "PoE1Access.csproj") -c Release "-p:exapiPackage=$ExileApi" "-p:OutDir=$work\plugin-out\" -nologo -v:q
+# PathMap: the folder it was built in (with the Windows user name) stays out of the files.
+dotnet build (Join-Path $pluginSrc "PoE1Access.csproj") -c Release "-p:exapiPackage=$ExileApi" "-p:OutDir=$work\plugin-out\" -nologo -v:q "-p:PathMap=$($pluginSrc)=/src"
 if ($LASTEXITCODE -ne 0) { throw "Plugin build failed" }
 $pluginOut = Join-Path $dist "app\plugin"
 New-Item -ItemType Directory -Force $pluginOut | Out-Null
 Copy-Item (Join-Path $work "plugin-out\PoE1Access.dll"), (Join-Path $work "plugin-out\PoE1Access.deps.json") $pluginOut
 
 # 2. Launcher (self-contained single file)
-dotnet publish (Join-Path $root "Launcher\Launcher.csproj") -c Release -o (Join-Path $work "launcher-out") -nologo -v:q
+dotnet publish (Join-Path $root "Launcher\Launcher.csproj") -c Release -o (Join-Path $work "launcher-out") -nologo -v:q "-p:PathMap=$($root)=/src"
 if ($LASTEXITCODE -ne 0) { throw "Launcher build failed" }
 Copy-Item (Join-Path $work "launcher-out\PoE1AccessLauncher.exe") (Join-Path $dist "PoE1Access.exe")
 
 # 2b. Pre-game reader (small, runs on the installed .NET 10 Desktop Runtime)
-dotnet publish (Join-Path $root "Reader\Reader.csproj") -c Release -o (Join-Path $dist "app\reader") -nologo -v:q
+dotnet publish (Join-Path $root "Reader\Reader.csproj") -c Release -o (Join-Path $dist "app\reader") -nologo -v:q "-p:PathMap=$($root)=/src"
 if ($LASTEXITCODE -ne 0) { throw "Reader build failed" }
 Remove-Item (Join-Path $dist "app\reader\*.pdb") -ErrorAction SilentlyContinue
 
 # 2c. Path of Building helper: runs an installed Path of Building's calculations without its
 #     window (its LuaJIT and its Lua files stay where Path of Building is installed).
-dotnet publish (Join-Path $root "PoBCalc\PoBCalc.csproj") -c Release -o (Join-Path $dist "app\pobcalc") -nologo -v:q
+dotnet publish (Join-Path $root "PoBCalc\PoBCalc.csproj") -c Release -o (Join-Path $dist "app\pobcalc") -nologo -v:q "-p:PathMap=$($root)=/src"
 if ($LASTEXITCODE -ne 0) { throw "Path of Building helper build failed" }
 Remove-Item (Join-Path $dist "app\pobcalc\*.pdb") -ErrorAction SilentlyContinue
 
