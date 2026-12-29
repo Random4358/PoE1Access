@@ -17,14 +17,15 @@ namespace PoE1Access;
 //   row > 1                shown when the row is expanded; > 0 > 0 > 2 what to do, > 3 its parts:
 //                          each part > 0 holds its name (0) and a tick (1), shown when it is done
 //
-// Neither the focus flag nor the interface manager's cursor (GameCursor.cs) moves here: the game
-// keeps the row's line in the in-game state's +0x840. It reads 0 for a moment now and then.
+//   row > 2                the highlight, shown on the row the controller is on and no other
+//
+// Neither the focus flag nor the interface manager's cursor (GameCursor.cs) moves here. (The in-game
+// state's +0x840 also points to a row, but to the one under the mouse.)
 public partial class PoE1AccessCore
 {
-    private const int ListFocusOffset = 0x840;
-
     private Element _challengeWindow;
-    private long _nextChallengeMs, _challengeLine, _challengePage;
+    private long _nextChallengeMs, _challengeLine, _challengePage, _challengeRowsMs;
+    private List<(Element Row, Element Light)> _challengeRows = new List<(Element, Element)>();
     private bool _challengeOpen;   // the row you are on is expanded
 
     /// <summary>The page shown and its list of rows, or null when it is not the Challenges window.</summary>
@@ -79,6 +80,8 @@ public partial class PoE1AccessCore
             if (ChallengeList(_challengeWindow) is not { } shown) return;   // still filling in
             bool first = _challengePage == 0;
             _challengePage = page;
+            _challengeLine = 0;
+            _challengeRowsMs = 0;
             var parts = new List<string>();
             Element tab = Kids(Down(_challengeWindow, 0, 1, 0)).FirstOrDefault(t => UiText.VisibleLocal(mem, t) && UiText.Selection(UiText.ReadSelectionBlock(mem, t)) == TabSelectedValue);
             // Changing tabs says the tab already (PollFocus).
@@ -90,12 +93,18 @@ public partial class PoE1AccessCore
             Say(JoinSpeech(parts.Where(p => p.Length > 0).ToList()), false);
         }
 
-        long line = Try(() => mem.Read<long>(GameController.IngameState.Address + ListFocusOffset), 0L);
-        if (line < 0x10000 || line > 0x7FFF_FFFF_FFFF) line = _challengeLine;
-        if (line == 0) return;
-        Element head = Fresh(Try(() => _challengeWindow.GetObject<Element>(line), null));
-        Element row = head == null ? null : UiText.ParentOf(mem, UiText.ParentOf(mem, head));
-        if (row == null || row.Address == 0) return;
+        // The rows are looked up now and then, their highlights each time.
+        if (now >= _challengeRowsMs)
+        {
+            _challengeRowsMs = now + 3000;
+            if (ChallengeList(_challengeWindow) is { } list) _challengeRows = list.Rows.Select(r => (r, Down(r, 2))).Where(r => r.Item2 != null).ToList();
+        }
+        var lit = _challengeRows.Where(r => UiText.VisibleLocal(mem, r.Light)).Select(r => r.Row).ToList();
+        if (lit.Count == 0 || lit.Count > 2) return;
+        Element row = lit.FirstOrDefault(r => r.Address != _challengeLine) ?? lit[0];
+        Element head = Down(row, 0, 1);
+        if (head == null) return;
+        long line = row.Address;
         bool open = Down(row, 1) is { } body && UiText.VisibleLocal(mem, body);
         if (line != _challengeLine)
         {
