@@ -168,7 +168,7 @@ public class PoE1AccessSettings : ISettings
     public ToggleNode ReviverAlerts { get; set; } = new ToggleNode(true);
     // Name the targeted enemy, with its life when hurt.
     public ToggleNode AnnounceTarget { get; set; } = new ToggleNode(true);
-    // In a fight the guide's turns and the names of things nearby wait until it is over, and a
+    // In a fight the names of things nearby wait until it is over, and a
     // target's name is not repeated (Fight.cs).
     public ToggleNode QuietFights { get; set; } = new ToggleNode(true);
 

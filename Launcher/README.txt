@@ -65,8 +65,8 @@ EnemyDirections, TargetHum, ReviverAlerts, CrosshairBeep, AnnounceTarget.
 
 IN A FIGHT (NOT TESTED IN THE GAME YET)
 While an enemy in sight is within six steps, or you were just hurt, the mod says only what the
-fight needs: the guide's turns wait (its chime goes on, and the way is said again afterwards),
-things nearby are named once the fight is over, an ordinary monster's name is not repeated for 8
+fight needs. The guide goes on telling you the way, so you can keep moving. Things nearby are
+named once the fight is over, an ordinary monster's name is not repeated for 8
 seconds, and the end of a harmful state no longer cuts in. A life warning adds "life flasks empty"
 when no life flask has a use left. Double tap L3 in a fight says your life first, then the enemies
 by side and the clearest way out ("Life 40 percent. 5 enemies: right 3, up 2. Clear: down left"),

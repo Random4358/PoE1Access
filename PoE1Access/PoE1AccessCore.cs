@@ -1897,6 +1897,17 @@ public partial class PoE1AccessCore : BaseSettingsPlugin<PoE1AccessSettings>
             PluginLog.Write("Focus scan stopped at " + FocusScanMaxElements + " elements");
         }
 
+        // 1. A tab was selected. Before the pop-ups: a tab's first option came as one, and the
+        // tab was then not said at all, or cut off by it (29 Dec 2026).
+        var tabOn = state.Where(kv => kv.Value.Sel == TabSelectedValue && prev.TryGetValue(kv.Key, out var was) && was.Sel == 0).Select(kv => kv.Key).ToList();
+        if (tabOn.Count == 1)
+        {
+            var (tab, tabPath) = elements[tabOn[0]];
+            string name = CleanText(FirstText(tab, 4, null));
+            PluginLog.Write("Tab: [" + tabPath + "] -> \"" + name + "\"");
+            if (name.Length > 0) { Say(T($"{name} tab", $"Pestaña {name}"), true); _tabSaidMs = now; }
+        }
+
         // A pop-up (an item's action menu): controls that were not there before, one of them
         // focused. Not right after a panel opened or closed, whose new elements are its own.
         var fresh = state.Keys.Where(k => !prev.ContainsKey(k)).ToList();
@@ -1960,7 +1971,6 @@ public partial class PoE1AccessCore : BaseSettingsPlugin<PoE1AccessSettings>
         var flagOn = new List<long>();
         var litOn = new List<long>();
         var selChanged = new List<long>();
-        var tabOn = new List<long>();
         foreach (var kv in state)
         {
             if (!prev.TryGetValue(kv.Key, out var was)) continue;
@@ -1968,20 +1978,12 @@ public partial class PoE1AccessCore : BaseSettingsPlugin<PoE1AccessSettings>
             if (kv.Value.Lit && !was.Lit) litOn.Add(kv.Key);
             if (kv.Value.Sel != was.Sel)
             {
-                if (kv.Value.Sel == TabSelectedValue && was.Sel == 0) tabOn.Add(kv.Key);
-                else if (kv.Value.Sel >= 0 && kv.Value.Sel < 200) selChanged.Add(kv.Key);
+                if (kv.Value.Sel == TabSelectedValue && was.Sel == 0) continue;
+                if (kv.Value.Sel >= 0 && kv.Value.Sel < 200) selChanged.Add(kv.Key);
             }
         }
 
-        // 1. A tab was selected.
-        if (tabOn.Count == 1)
-        {
-            var (tab, tabPath) = elements[tabOn[0]];
-            string name = CleanText(FirstText(tab, 4, null));
-            PluginLog.Write("Tab: [" + tabPath + "] -> \"" + name + "\"");
-            if (name.Length > 0) Say(T($"{name} tab", $"Pestaña {name}"), true);
-            return;
-        }
+        if (tabOn.Count == 1) return;   // said above
 
         // 2. A control's focus flag switched on (one or two at a time = the selection moved).
         // Top-level panels (path "root/4") flip their flag between 1 and 2 as the selection
@@ -2067,8 +2069,9 @@ public partial class PoE1AccessCore : BaseSettingsPlugin<PoE1AccessSettings>
         // The same line again at once (the screen's first focus, then its highlight settling on
         // the same character a quarter of a second later) is not said twice.
         long nowMs = _clock.ElapsedMilliseconds;
-        if (lead.Length > 0) Say(text.Length > 0 ? JoinSpeech(new List<string> { lead, text }) : lead, true);
-        else if (text.Length > 0 && !IsFateCardText(text) && !(text == _lastFocusText && nowMs - _lastFocusTextMs < 1500)) Say(text, true);
+        bool cut = CutsIn(nowMs);
+        if (lead.Length > 0) Say(text.Length > 0 ? JoinSpeech(new List<string> { lead, text }) : lead, cut);
+        else if (text.Length > 0 && !IsFateCardText(text) && !(text == _lastFocusText && nowMs - _lastFocusTextMs < 1500)) Say(text, cut);
         _lastFocusText = text;
         _lastFocusTextMs = nowMs;
         // At the crafting bench: the option's cost (Hideout.cs).
@@ -2086,6 +2089,17 @@ public partial class PoE1AccessCore : BaseSettingsPlugin<PoE1AccessSettings>
             _menuTipLines = new List<string> { settingHelp };
             _menuTipIndex = 0;
         }
+    }
+
+    private long _tabSaidMs = -100000;
+
+    /// <summary>Whether a selected control cuts off what is being said: not the tab it came with,
+    /// which it follows. Only the first one waits: moving on cuts in as always.</summary>
+    private bool CutsIn(long now)
+    {
+        bool afterTab = now - _tabSaidMs < 1200;
+        _tabSaidMs = -100000;
+        return !afterTab;
     }
 
     private string _lastFocusText = "";
@@ -2128,12 +2142,17 @@ public partial class PoE1AccessCore : BaseSettingsPlugin<PoE1AccessSettings>
     // Speaks a slider's or checkbox's new value when it changes on the selected row.
     private Element _focusRow;
     private string _focusValue = "";
+    private long _openListRow;
 
     private void CheckValueChange()
     {
         if (_focusRow == null || _focusRow.Address == 0) { Guard("dropdown", FollowFocusedDropdown); return; }
         string value = ControlValue(_focusRow, out string kind);
-        if (value == _focusValue) return;
+        // A list just opened: the choice it starts on is said, though it has not changed.
+        bool open = kind.StartsWith("dropdown open=True", StringComparison.Ordinal);
+        bool opened = open && _openListRow != _focusRow.Address;
+        _openListRow = open ? _focusRow.Address : 0;
+        if (value == _focusValue && !opened) return;
         _focusValue = value;
         if (value.Length == 0) return;
         PluginLog.Write("Value: " + value + " control=" + kind);
@@ -2240,7 +2259,9 @@ public partial class PoE1AccessCore : BaseSettingsPlugin<PoE1AccessSettings>
         if (label.Length > 0) parts.Add(label);
         if (value.Length > 0 && !string.Equals(value, label, StringComparison.OrdinalIgnoreCase)) parts.Add(value);
         // The words are the control's own: a button, with no value ("activate. 0" was said).
-        else if (row != null && label.Length > 0 && string.Equals(CleanText(FirstText(e, 4, null)), label, StringComparison.OrdinalIgnoreCase)) { }
+        // Not when the row itself was found selected: its first text is the setting's name, and the
+        // value was left out ("Music Volume" alone, 29 Dec 2026).
+        else if (row != null && e.Address != row.Address && label.Length > 0 && string.Equals(CleanText(FirstText(e, 4, null)), label, StringComparison.OrdinalIgnoreCase)) { }
         else if (row != null)
         {
             string state = ControlValue(row, out _);
@@ -2276,6 +2297,12 @@ public partial class PoE1AccessCore : BaseSettingsPlugin<PoE1AccessSettings>
             string n = UiText.Name(mem, k);
             return n == "scrollbar" || n == "textField";
         });
+        // A list with buttons of its own beside it lies deeper (Item Filter, read as a slider at 0).
+        if (!dropdown && kidCount >= 2 && Try(() => FindDropdown(control, 3), null) is Element inner)
+        {
+            control = inner;
+            dropdown = true;
+        }
 
         byte[] b = TextProbe.ReadUpTo(mem, control.Address, 0x1000);
         if (b == null || b.Length < 0x608 + UiText.Shift) { kind = "unreadable"; return ""; }

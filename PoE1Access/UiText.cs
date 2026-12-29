@@ -157,7 +157,7 @@ internal static class UiText
 
             byte[] str = mem.ReadBytes(item, 32);
             if (str == null || str.Length < 32) return "";
-            return TextProbe.TryString(mem, str, 0) ?? "";
+            return TextProbe.TryString(mem, str, 0, true) ?? "";   // numbers too: "1280 x 720"
         }
         catch
         {

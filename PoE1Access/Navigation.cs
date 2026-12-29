@@ -80,24 +80,32 @@ internal sealed partial class Navigator
             _grid = null;
             ResetAreaState();
         }
-        // Doors and barriers change the grid, so re-read it now and then.
-        if (_grid != null && now - _gridLoadedMs < 4000) return;
+        // Doors and barriers change the grid while you are in the area (LiveMap.cs).
+        if (_grid != null && now - _gridLoadedMs < MapCheckMs) return;
+        if (_grid != null) { _gridLoadedMs = now; Try(() => { UpdateMap(); return true; }, false); return; }
+        LoadMap();
+        _gridLoadedMs = now;
+    }
+
+    private void LoadMap()
+    {
         try
         {
-            int[][] g = _gc.IngameState.Data.RawPathfindingData;
+            int[][] g = _gc.IngameState.Data.RawFramePathfindingData;   // the grid is the mod's own: the other is shared and never read again
             if (g != null && g.Length > 0 && g[0] != null)
             {
                 _grid = g;
+                if (_gridH != g.Length || _gridW != g[0].Length) _seen = null;   // counted over the other size
                 _gridH = g.Length;
                 _gridW = g[0].Length;
                 _pathCells = null;
+                _walkBytes = _sightBytes = null;
             }
             // What attacks can pass: walls are closed, water and low ground are open.
-            int[][] t = _gc.IngameState.Data.RawTerrainTargetingData;
+            int[][] t = _gc.IngameState.Data.RawFrameTerrainTargetingData;
             _sightGrid = t != null && t.Length == _gridH && t[0] != null ? t : null;
         }
         catch { }
-        _gridLoadedMs = now;
     }
 
     private bool Walkable(int x, int y)
@@ -1098,11 +1106,14 @@ internal sealed partial class Navigator
     // along a shore's 2s could not be walked (Twilight Strand, 19 Nov 2026).
     private List<(int X, int Y)> FindPath(Vector2 a, Vector2 b, int maxExpand = 250000)
     {
-        return FindPathWith(a, b, maxExpand, 3) ?? FindPathWith(a, b, maxExpand, MinPassable);
+        _doorway = null;
+        _pathThroughDoor = false;
+        // Last, through a door you can open (LiveMap.cs).
+        return FindPathWith(a, b, maxExpand, 3) ?? FindPathWith(a, b, maxExpand, MinPassable) ?? PathThroughDoors(a, b, maxExpand);
     }
 
     private int _pathMin = MinPassable;
-    private bool PathOk(int x, int y) => Clearance(x, y) >= _pathMin;
+    private bool PathOk(int x, int y) => Clearance(x, y) >= _pathMin || _doorway != null && InGrid(x, y) && _doorway.Contains(y * _gridW + x);
 
     private List<(int X, int Y)> FindPathWith(Vector2 a, Vector2 b, int maxExpand, int minClearance)
     {
@@ -1250,14 +1261,15 @@ internal sealed partial class Navigator
 
         float total = PathLength(path);
         var legs = BuildLegs(path);
+        string door = _pathThroughDoor ? T(", through a closed door", ", por una puerta cerrada") : "";
         if (legs.Count == 0)
         {
             string toward = DirName(ScreenDir(p, target));
-            return T($"{Steps(total)} steps, {toward}", $"{Steps(total)} pasos, {toward}");
+            return T($"{Steps(total)} steps, {toward}", $"{Steps(total)} pasos, {toward}") + door;
         }
         if (legs.Count > 1)
-            return T($"{Steps(total)} steps, {legs[0].Dir} {Steps(legs[0].Len)}, then {legs[1].Dir}", $"{Steps(total)} pasos, {legs[0].Dir} {Steps(legs[0].Len)}, luego {legs[1].Dir}");
-        return T($"{Steps(total)} steps, {legs[0].Dir}", $"{Steps(total)} pasos, {legs[0].Dir}");
+            return T($"{Steps(total)} steps, {legs[0].Dir} {Steps(legs[0].Len)}, then {legs[1].Dir}", $"{Steps(total)} pasos, {legs[0].Dir} {Steps(legs[0].Len)}, luego {legs[1].Dir}") + door;
+        return T($"{Steps(total)} steps, {legs[0].Dir}", $"{Steps(total)} pasos, {legs[0].Dir}") + door;
     }
 
     // ===================================================================
@@ -2218,7 +2230,6 @@ internal sealed partial class Navigator
     private void RoutePrompt(long now, Vector2 p, int nearest)
     {
         if (_guideLegs == null || _guideLegs.Count == 0) return;
-        if (InDanger) { _turnsWaited = true; ResetPrompts(); return; }   // Fight.cs
 
         // The leg you are on: the first whose end lies ahead of your place on the route.
         int k = _guideLegs.FindIndex(l => l.EndIdx > nearest);
@@ -2233,7 +2244,8 @@ internal sealed partial class Navigator
         float left = PathLength(_guidePath, nearest);
         _mostLeft = Math.Max(_mostLeft, left);
         // Nearer, or turned round and a step on the way back: counted from here.
-        if (left < _leastLeft || left < _mostLeft - CellsPerStep) _leastLeft = _mostLeft = left;
+        // Stepping back and aside in a fight is not leaving the route.
+        if (InDanger || left < _leastLeft || left < _mostLeft - CellsPerStep) _leastLeft = _mostLeft = left;
         else if (left > _leastLeft + WrongWayCells && now - _lastPromptMs > 2000)
         {
             _leastLeft = _mostLeft = left;   // again only after five steps more
@@ -2262,19 +2274,12 @@ internal sealed partial class Navigator
             {
                 _lastPromptDir = leg.Dir;
                 _lastPromptWay = leg.Way;
-                // After a fight, the way on from where it left you.
-                if (_turnsWaited && toTurn >= LegMin)
-                {
-                    _say(T($"Now {leg.Dir}, {Steps(toTurn)}", $"Ahora {leg.Dir}, {Steps(toTurn)}"));
-                    _lastPromptMs = now;
-                }
-                _turnsWaited = false;
             }
         }
         // The way is now another than the one last told (the turn was passed unannounced, or the
         // route worked out anew): said once it is clearly another and worth three steps.
         if (!_legPrompted && _lastPromptWay != Vector2.Zero && leg.Dir != _lastPromptDir && Vector2.Dot(leg.Way, _lastPromptWay) < SameWay &&
-            now - _lastPromptMs > 1500 && toTurn >= LegMin)
+            now - _lastPromptMs > (InDanger ? 3000 : 1500) && toTurn >= LegMin)   // you move about in a fight
         {
             {
                 // Not announced before the turn: say it now.
@@ -2340,7 +2345,6 @@ internal sealed partial class Navigator
         _guidePath = null;
         _guidePathMs = 0;
         ResetPrompts();
-        _turnsWaited = false;
         if (silent) return;
         Vector2 p = PlayerGrid();
         _say(T($"Guiding to {_guideName}, {RouteText(p, _guideLastPos)}", $"Guiando a {_guideName}, {RouteText(p, _guideLastPos)}"));
@@ -2383,7 +2387,8 @@ internal sealed partial class Navigator
             return;
         }
 
-        if (_guidePath == null || now - _guidePathMs > 700)
+        // With no way found, looking for one costs most (the whole area is searched): less often.
+        if (_guidePathMs == 0 || now - _guidePathMs > (_guidePath == null ? 3000 : 700))
         {
             _guidePath = FindPath(p, _guideLastPos, 150000);
             _guideLegs = BuildLegs(_guidePath);

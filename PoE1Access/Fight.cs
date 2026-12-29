@@ -14,7 +14,8 @@ namespace PoE1Access;
 // being said, life warnings too), items and doors nearby, and the same two monsters' names over
 // and over as the game's target moved between them. While you are in danger, that is an enemy in
 // sight within six steps, or you were hurt in the last 4 seconds with an enemy in sight:
-//  - the guide's turns wait (its chime goes on); the way is said again once the fight is over;
+//  - the guide's turns are said as always (they waited at first: you could not move on through an
+//    area while fighting, 29 Dec 2026), but moving about is not "Off the route";
 //  - things nearby are named after the fight instead (their sounds go on);
 //  - an ordinary or magic monster's name is said again only after 8 seconds;
 //  - a state that ends ("No longer chilled") waits its turn instead of cutting in.
@@ -29,7 +30,6 @@ internal sealed partial class Navigator
     private const int HurtMs = 4000, DangerEndMs = 1500, NameAgainMs = 8000;
     private long _hurtMs = -100000, _dangerMs = -100000;
     private int _lastPool = -1;
-    private bool _turnsWaited;
     private readonly Dictionary<string, long> _targetNamedMs = new Dictionary<string, long>();
     private List<(Vector2 G, float Dist, MonsterRarity Rarity)> _inSight = new List<(Vector2, float, MonsterRarity)>();
 
