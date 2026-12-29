@@ -37,10 +37,10 @@ public partial class PoE1AccessCore
 
     /// <summary>A D-pad press in the passive tree.</summary>
     // How a list is said; FinderLists keeps the English names.
-    private static string FinderListName(int i) => i switch
+    private string FinderListName(int i) => i switch
     {
         0 => T("Position", "Posición"),
-        1 => T("Keystones", "Piedras angulares"),
+        1 => _treeNow?.Kind == TreeKind.League ? T("Wombs", "Úteros") : T("Keystones", "Piedras angulares"),
         2 => T("Notables", "Notables"),
         3 => T("Jewel sockets", "Engarces de joya"),
         4 => T("Next to your nodes", "Junto a tus nodos"),
@@ -57,7 +57,9 @@ public partial class PoE1AccessCore
         if ((dpad & (ControllerInput.DPadUp | ControllerInput.DPadDown)) != 0)
         {
             int step = (dpad & ControllerInput.DPadDown) != 0 ? 1 : -1;
-            _finderList = (_finderList + step + FinderLists.Length) % FinderLists.Length;
+            // The other trees have no jewel sockets and no build or plan (TreeGraphs.cs).
+            do _finderList = (_finderList + step + FinderLists.Length) % FinderLists.Length;
+            while (_treeNow != null && (_finderList == 3 || _finderList >= 5));
             _finderIndex = -1;
             if (_finderList == 0) { SayPosition(); return; }
             FinderMove(1, true);
@@ -108,7 +110,7 @@ public partial class PoE1AccessCore
         var parts = new List<string>();
         if (announceList) parts.Add(_finderList == 5 ? BuildProgressWords() : list + ", " + nodes.Count);
         int pointsAway = node.Cost;
-        string cost = node.Cost == 0 ? T("allocated", "asignado") : node.Cost == 1 ? (CanAllocate(node.Row) ? T("can be allocated", "se puede asignar") : T("1 point away", "a 1 punto"))
+        string cost = node.Cost < 0 ? T("way not known", "camino desconocido") : node.Cost == 0 ? T("allocated", "asignado") : node.Cost == 1 ? (CanAllocate(node.Row) ? T("can be allocated", "se puede asignar") : T("1 point away", "a 1 punto"))
             : T($"{pointsAway} points away", $"a {pointsAway} puntos");
         int position = _finderIndex + 1, total = nodes.Count;
         parts.Add(T($"{node.Name}, {cost}, {position} of {total}", $"{node.Name}, {cost}, {position} de {total}"));
@@ -132,9 +134,9 @@ public partial class PoE1AccessCore
     private string FinderGuide(long row)
     {
         if (_finderTarget == 0) return "";
-        var allocated = AllocatedPassives();
+        var allocated = TreeHave();
         string target = NodeName(_finderTarget);
-        if (_passiveIdOfRow.TryGetValue(_finderTarget, out ushort tid) && allocated.Contains(tid))
+        if (allocated != null && _passiveIdOfRow.TryGetValue(_finderTarget, out ushort tid) && allocated.Contains(tid))
         {
             _finderTarget = 0;
             return T($"You have {target}. Guide off", $"Ya tienes {target}. Guía desactivada");
@@ -173,15 +175,30 @@ public partial class PoE1AccessCore
         if (skill == null) return lines;
         foreach (var (stat, value) in Try(() => skill.Stats.ToList(), new List<(ExileCore.PoEMemory.FilesInMemory.StatsDat.StatRecord, int)>()))
         {
-            var game = Try(() => PassiveStatText(stat, value), new List<string>());
+            var game = Try(() => TreeStatText(stat, value), new List<string>());
             if (game.Count > 0) { lines.AddRange(game); continue; }
+            // "atlas_keystone_eldritch_gaze": only the game's own mark for the keystone.
+            if ((Try(() => stat?.Key, "") ?? "").StartsWith("atlas_keystone", StringComparison.OrdinalIgnoreCase)) continue;
             string text = StatWords(stat?.Key, value);
             if (text.Length > 0) lines.Add(text);
         }
         return lines;
     }
 
-    private string NodeName(long row) => _passiveNameOfRow.TryGetValue(row, out string n) && n.Length > 0 ? n : T("unnamed node", "nodo sin nombre");
+    private string NodeName(long row) => _passiveNameOfRow.TryGetValue(row, out string n) && n.Length > 0 ? n
+        : IsTreeStart(row) ? T("start of the tree", "inicio del árbol") : T("unnamed node", "nodo sin nombre");
+
+    /// <summary>"keystone", "notable" or "passive" for a node of the Atlas's or a league's tree; ""
+    /// for its start and for the Genesis Tree's item wombs ("Equipment Item Womb" says it), which
+    /// carry the keystone mark.</summary>
+    private string NodeKind(long row)
+    {
+        var mem = Mem;
+        if (IsTreeStart(row)) return "";
+        if (Try(() => mem.Read<byte>(row + 0x4A), (byte)0) == 1)
+            return _passiveIdTextOfRow.TryGetValue(row, out string id) && id.StartsWith("InventorySlot", StringComparison.OrdinalIgnoreCase) ? "" : T("keystone", "piedra angular");
+        return Try(() => mem.Read<byte>(row + 0x4B), (byte)0) == 1 ? T("notable", "notable") : T("passive", "pasiva");
+    }
 
     // ": up left", from the node under the cursor; "" without screen positions.
     private string WayDirection(long row)
@@ -230,7 +247,7 @@ public partial class PoE1AccessCore
     {
         var result = new List<FinderNode>();
         var elements = _passiveHover != null ? TreeElements(_passiveHover) : null;
-        var links = PassiveLinks(Environment.TickCount64);
+        var links = TreeLinks(Environment.TickCount64);
         if (elements == null || links == null) return result;
         LearnPassiveRows();
         var costs = PassiveCosts(elements, links, out var parents);
@@ -240,7 +257,12 @@ public partial class PoE1AccessCore
         foreach (var kv in elements)
         {
             long row = kv.Key;
-            if (!costs.TryGetValue(row, out int cost)) continue;
+            if (!costs.TryGetValue(row, out int cost))
+            {
+                // Which nodes you have is not known: the node is listed, without its cost.
+                if (_treeNow == null || TreeHave() != null || !links.TryGetValue(row, out var linked) || linked.Count == 0) continue;
+                cost = -1;
+            }
             bool keep = list switch
             {
                 1 => Try(() => mem.Read<byte>(row + 0x4A), (byte)0) == 1,
@@ -259,14 +281,14 @@ public partial class PoE1AccessCore
             result.Add(new FinderNode { Row = row, Name = NodeName(row) + step, Cost = cost, Path = PathFromParents(row, parents) });
         }
         // Fewest points first; those you have at the end; then by name, so the order holds.
-        return result.OrderBy(n => n.Cost == 0 ? int.MaxValue : n.Cost).ThenBy(n => n.Name, StringComparer.OrdinalIgnoreCase).ToList();
+        return result.OrderBy(n => n.Cost == 0 ? int.MaxValue : n.Cost < 0 ? int.MaxValue - 1 : n.Cost).ThenBy(n => n.Name, StringComparer.OrdinalIgnoreCase).ToList();
     }
 
     /// <summary>The nodes to allocate before the target, nearest first; null without a way.</summary>
     private List<long> PathTo(long target)
     {
         var elements = _treeElements;
-        var links = PassiveLinks(Environment.TickCount64);
+        var links = TreeLinks(Environment.TickCount64);
         if (elements == null || links == null) return null;
         var costs = PassiveCosts(elements, links, out var parents);
         if (!costs.ContainsKey(target)) return null;
@@ -289,7 +311,7 @@ public partial class PoE1AccessCore
     // spend (seen 21 Nov 2026). Parents give the line taken (0: next to your nodes).
     private Dictionary<long, int> PassiveCosts(Dictionary<long, Element> elements, Dictionary<long, List<long>> links, out Dictionary<long, long> parents)
     {
-        var allocated = AllocatedPassives();
+        var allocated = TreeHave() ?? new HashSet<ushort>();
         var cost = new Dictionary<long, int>();
         parents = new Dictionary<long, long>();
         var queue = new Queue<long>();

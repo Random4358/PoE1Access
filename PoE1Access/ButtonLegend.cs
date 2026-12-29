@@ -132,7 +132,7 @@ public partial class PoE1AccessCore
         }
         // Skill binding mode is the legend offering to navigate and select skills, in play (the
         // skills panel offers "Select Skill" too, which is not the mode).
-        bool panelOpen = _openPanels != null && _openPanels.Count > 0;
+        bool panelOpen = WindowOpen;
         bool binding = !panelOpen && entries.Any(e => EndsWithGameWord(e, NavigateSkillsWord) || EndsWithGameWord(e, SelectSkillWord));
         var details = binding ? SkillBindingDetails() : new List<string>();
 

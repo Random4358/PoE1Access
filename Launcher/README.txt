@@ -289,6 +289,11 @@ MAPS AND THE ATLAS (NOT TESTED YET)
   mods (reflect, no regeneration, no leech, lower maximum resistances, harmful ground...).
 - The map device says what is in it as it opens and changes; it is under Objects in a hideout.
 - In a map, the monsters left are said at 50, 20, 10, 5 and none.
+- The Atlas's own passive tree and the Breach league's Genesis Tree are read like your passive
+  tree: each node with what it does in the game's words, the nodes linked to it and the way each
+  lies, and points away. The D-pad's lists there are Position, Keystones (Wombs on the Genesis
+  Tree), Notables and Next to your nodes. On the Genesis Tree, "allocated" is said only when the
+  mod can tell which nodes you have. Checked against the game's data with the trees closed.
 - With the Atlas open, the D-pad goes through lists of maps (Not completed, Bonus objective left,
   Shaped Regions, Unique maps), each with its base tier, state, region and where it lies.
 Each can be turned off in the Speech submenu. In maps the mod logs every kind of object it
@@ -418,6 +423,14 @@ character once the game sends them. Kept in app\instances, removed after two day
 MENU SOUNDS
 In any window or menu, a sound plays each time the selection moves to something new. When
 nothing moves (the end of a list), nothing plays. Setting "Menu sounds" (Sounds on or off).
+
+OTHER WINDOWS (NOT TESTED IN THE GAME YET)
+The windows of later acts, the labyrinth, the trials, the leagues and the endgame (Divine Font,
+Unveiling, Anointing, Horticrafting, Heist, Expedition, Relic Altar, Currency Exchange and about
+fifty more) say their title and instructions as they open, and the first time the game's own
+explanation. What changes in them is said: errors, new messages, values, and a running clock at
+30, 20, 10 and 5 seconds. An empty place for an item is said as "Item slot, empty". If one is
+silent or wrong, please send the mod's log.
 
 SOUNDS FROM THE GAME
 So the mod fits the game's own sound design, two of its sounds can be chosen from the game's

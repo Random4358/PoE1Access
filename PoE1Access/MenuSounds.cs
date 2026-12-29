@@ -29,7 +29,7 @@ public partial class PoE1AccessCore
     private void PollMenuSounds(long now, bool uiBusy)
     {
         if (!Settings.ControllerCommands.Value) return;
-        bool window = _escWasOpen || (_openPanels != null && _openPanels.Count > 0) || _marketIn;
+        bool window = _escWasOpen || WindowOpen || _marketIn;
         bool rightOut = Try(() => _pad.RightStick.Length() > 0.6f, false);
         if (window && !MenuOpen && rightOut && !_menuRightOut)
         {

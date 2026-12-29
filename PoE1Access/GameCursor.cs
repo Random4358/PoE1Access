@@ -50,7 +50,7 @@ public partial class PoE1AccessCore
         long ist = Try(() => GameController.IngameState.Address, 0L);
         if (ist == 0) return;
 
-        bool window = _escWasOpen || (_openPanels != null && _openPanels.Count > 0) || _marketIn;
+        bool window = _escWasOpen || WindowOpen || _marketIn;
         bool pressed = NavPressed();
         if (pressed && window) _lastNavPressMs = now;
         // The check counts presses in the game menu only: the slot was measured to follow there, while

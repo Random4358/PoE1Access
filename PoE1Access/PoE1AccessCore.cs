@@ -75,6 +75,8 @@ public partial class PoE1AccessCore : BaseSettingsPlugin<PoE1AccessSettings>
             case "lstick": return "L3";
             case "rstick": return "R3";
             case "menu": case "start": return "Start";
+            case "village_gold": return T("gold", "oro");
+            case "market_ratio": return "";   // a picture beside the words "Market Ratio"
             case "view": case "back": case "select": return "View";
         }
         if (t.StartsWith("dpad_"))
@@ -454,7 +456,7 @@ public partial class PoE1AccessCore : BaseSettingsPlugin<PoE1AccessSettings>
 
             // Navigation: silent while a panel, window or menu is open.
             bool uiBusy = _escWasOpen ||
-                          (_openPanels != null && _openPanels.Count > 0) ||
+                          WindowOpen ||
                           now - _lastFocusEventMs < 1500 ||
                           now - _lastHoverTextMs < 600;
             if (uiBusy != _lastUiBusy)
@@ -472,6 +474,7 @@ public partial class PoE1AccessCore : BaseSettingsPlugin<PoE1AccessSettings>
             Guard("inventory moves", () => PollInventoryMoves(now));
             Guard("sell offer", () => PollSellOffer(now));
             Guard("map device", () => PollMapDevice(now));
+            Guard("windows", () => PollWindows(now));   // WindowReader.cs
             Guard("monsters left", PollMonstersLeft);
             Guard("equipment selection", () => PollEquipmentSelection(now));
             Guard("stat panels", () => PollStatPanels(now));
@@ -583,10 +586,11 @@ public partial class PoE1AccessCore : BaseSettingsPlugin<PoE1AccessSettings>
 
         // The passive tree finder on the D-pad (Path of Exile 2 Access's): only with the tree open.
         int dpad = Settings.ControllerCommands.Value ? _pad.DPadPressed : 0;
-        if (dpad != 0 && !MenuOpen && Settings.PassiveFinder.Value && _openPanels != null && _openPanels.Any(t => IsGameWord(t, PassivesTitle)))
+        if (dpad != 0 && !MenuOpen && Settings.PassiveFinder.Value && _openPanels != null && _openPanels.Any(t => IsGameWord(t, PassivesTitle)) ||
+            dpad != 0 && !MenuOpen && Settings.PassiveFinder.Value && OtherTreeOpen())
             Guard("passive finder", () => FinderStep(dpad));
         // The Atlas finder on the D-pad, with the Atlas open (Atlas.cs).
-        if (dpad != 0 && !MenuOpen && Settings.AtlasFinder.Value && AtlasOpen())
+        else if (dpad != 0 && !MenuOpen && Settings.AtlasFinder.Value && AtlasOpen())
             Guard("atlas finder", () => AtlasStep(dpad));
 
         // The mod's settings menu: while open it takes the mod's gestures and the arrow keys.
@@ -597,7 +601,7 @@ public partial class PoE1AccessCore : BaseSettingsPlugin<PoE1AccessSettings>
             if (_keys.PressedOnce(Keys.Left)) cmd = ControllerInput.Command.ScanLeft;
             if (_keys.PressedOnce(Keys.Right)) cmd = ControllerInput.Command.ScanRight;
             bool back = _keys.PressedOnce(Keys.Back);
-            if (_openPanels != null && _openPanels.Count > 0) { CloseMenu(); return; }   // a game panel opened
+            if (WindowOpen) { CloseMenu(); return; }   // a game panel opened
             switch (cmd)
             {
                 case ControllerInput.Command.ScanUp: Guard("menu", () => MenuStep(-1, 0)); break;
@@ -641,7 +645,7 @@ public partial class PoE1AccessCore : BaseSettingsPlugin<PoE1AccessSettings>
             cmd = ControllerInput.Command.Hold;
         }
         // On the passive tree, L3 and right plans the node under the cursor (BuildCraft.cs).
-        if (uiBusy && cmd == ControllerInput.Command.ScanRight && _passiveHover != null && _passiveHoverRow != 0 &&
+        if (uiBusy && cmd == ControllerInput.Command.ScanRight && _treeNow == null && _passiveHover != null && _passiveHoverRow != 0 &&
             _craftRowMs >= _craftItemMs && Try(() => UiText.Visible(Mem, _passiveHover), false))
         {
             Guard("plan", TogglePlanned);
@@ -1881,7 +1885,7 @@ public partial class PoE1AccessCore : BaseSettingsPlugin<PoE1AccessSettings>
                 // logged, to find where the game shows its hints to new players (a gem in a
                 // chest was missed in the Twilight Strand).
                 if (p.StartsWith("root/") && p.Count(c => c == '/') != 4 && x.Text.Split(' ').Length >= 3 &&
-                    (_openPanels == null || _openPanels.Count == 0) && _newTextLogged.Add(x.Text) && _newTextLogged.Count < 300 &&
+                    !WindowOpen && _newTextLogged.Add(x.Text) && _newTextLogged.Count < 300 &&
                     (_chatLines == null || !_chatLines.Contains(x.Text)))
                     PluginLog.Write("New text: [" + p + "] " + x.Text);
                 // One of the game's tutorials or tips, wherever it is drawn (GameHelp.cs).
@@ -1993,7 +1997,7 @@ public partial class PoE1AccessCore : BaseSettingsPlugin<PoE1AccessSettings>
         // labels lighting up on the game screen. Each was read ("1 button", a stranger's chat
         // line) and silenced navigation for 1.5 s in the middle of a trial (20 Dec 2026).
         string hud = Try(() => UiText.Name(Mem, e), "") ?? "";
-        bool playing = !_escWasOpen && (_openPanels == null || _openPanels.Count == 0);
+        bool playing = !_escWasOpen && !WindowOpen;
         if (hud == "button_end" || hud == "available_points_button" ||
             (playing && kind == "Highlight" && (path.StartsWith("root/1/6/") || path.StartsWith("root/1/24/"))))
         {
@@ -2014,6 +2018,7 @@ public partial class PoE1AccessCore : BaseSettingsPlugin<PoE1AccessSettings>
         // Inside a trade screen: the exchange, a market listing, the price menu (Trade.cs).
         string text = Try(() => TradeFocusText(e), "");
         if (text.Length == 0) text = kind == "Highlight" ? DescribeHighlighted(e) : DescribeFocused(e);
+        if (text.Length == 0 && lead.Length == 0) text = Try(() => SlotText(e), "");
         if (text.Length == 0 && lead.Length == 0) text = Try(() => UnreadSelection(e, path), "");
 
         _focusRow = FindRow(e);
@@ -2185,14 +2190,22 @@ public partial class PoE1AccessCore : BaseSettingsPlugin<PoE1AccessSettings>
                         break;
                 }
                 label = CleanText(FirstText(p, 5, value));
+                // A button's neighbour is no label of it: another button ("unveil", "confirm").
+                if (label.Length > 0 && value.Length > 0 && EnglishClient && char.IsLower(label[0]) && char.IsLower(value[0])) { label = ""; break; }
                 if (label.Length > 0) break;
                 p = UiText.ParentOf(Mem, p);
             }
         }
 
         var parts = new List<string>();
+        // A whole sentence beside a control explains it: the control's own name comes first
+        // ("abandon", "take a chance. After selecting this...").
+        if (row == null && value.Length > 0 && label.Split(' ').Length >= 5 && value.Split(' ').Length < 5)
+            return JoinSpeech(new List<string> { value, label });
         if (label.Length > 0) parts.Add(label);
         if (value.Length > 0 && !string.Equals(value, label, StringComparison.OrdinalIgnoreCase)) parts.Add(value);
+        // The words are the control's own: a button, with no value ("activate. 0" was said).
+        else if (row != null && label.Length > 0 && string.Equals(CleanText(FirstText(e, 4, null)), label, StringComparison.OrdinalIgnoreCase)) { }
         else if (row != null)
         {
             string state = ControlValue(row, out _);
@@ -2509,7 +2522,11 @@ public partial class PoE1AccessCore : BaseSettingsPlugin<PoE1AccessSettings>
         var skill = node?.PassiveSkill;
         if (skill == null || skill.Address == 0) return null;
 
+        // Which tree the node is of: yours, the Atlas's or a league's (TreeGraphs.cs).
+        var treeOf = Try(() => TreeOf(skill.Address), null);
+        if (treeOf != _treeNow) { _treeNow = treeOf; _finderTarget = 0; _finderList = 0; _finderIndex = -1; }
         string name = CleanText(skill.Name);
+        if (name.Length == 0 && treeOf != null) name = NodeName(skill.Address);
         if (name.Length == 0) return null;
 
         // ExileApi's keystone/notable flags read the wrong bytes on this game version (every node
@@ -2534,14 +2551,20 @@ public partial class PoE1AccessCore : BaseSettingsPlugin<PoE1AccessSettings>
 
         bool allocated = false;
         var ids = GameController.IngameState.ServerData?.PassiveSkillIds;
-        if (ids != null) allocated = ids.Contains((ushort)skill.PassiveId);
+        if (ids != null && treeOf == null) allocated = ids.Contains((ushort)skill.PassiveId);
         // "Linked" counts your class's starting node too (PassiveFinder.cs).
-        var have = AllocatedPassives();
+        var have = TreeHave();
+        if (treeOf != null)
+        {
+            kind = NodeKind(skill.Address);
+            allocated = have != null && have.Contains((ushort)skill.PassiveId);
+        }
 
         string notLinkedText = T("not linked", "sin enlazar");
         string status = allocated ? T("allocated", "asignada")
             : node.CanAllocate ? T("can be allocated", "se puede asignar")
-            : Try(() => _passiveLinks != null && _passiveLinks.TryGetValue(skill.Address, out var near) &&
+            : have == null ? ""   // a tree whose taken nodes are not known: nothing is claimed
+            : Try(() => TreeLinks(Environment.TickCount64) is { } treeLinks && treeLinks.TryGetValue(skill.Address, out var near) &&
                         near.Any(o => _passiveIdOfRow.TryGetValue(o, out ushort op) && have.Contains(op)), false) ? T("linked", "enlazada")
             : notLinkedText;
 
@@ -2563,12 +2586,12 @@ public partial class PoE1AccessCore : BaseSettingsPlugin<PoE1AccessSettings>
         try { (distance, links) = DescribePassiveLinks(hover, skill.Address); }
         catch (Exception ex) { Report("passive links", ex); }
         // Its place in the followed build (BuildTree.cs): "in the build, from Act 2".
-        string buildNote = Try(() => BuildNodeNote(skill.Address, (ushort)skill.PassiveId, allocated), "");
+        string buildNote = treeOf != null ? "" : Try(() => BuildNodeNote(skill.Address, (ushort)skill.PassiveId, allocated), "");
         // In your own plan (BuildCraft.cs), and the node the triple tap asks about.
-        string planNote = Try(() => PlanNote((ushort)skill.PassiveId, allocated), "");
+        string planNote = treeOf != null ? "" : Try(() => PlanNote((ushort)skill.PassiveId, allocated), "");
         if (planNote.Length > 0) buildNote = buildNote.Length > 0 ? planNote + ", " + buildNote : planNote;
-        NoteCraftNode(skill.Address);
-        var parts = new List<string> { name + ", " + kind + (status.Length > 0 ? ", " + status : "") +
+        if (treeOf == null) NoteCraftNode(skill.Address);
+        var parts = new List<string> { name + (kind.Length > 0 ? ", " + kind : "") + (status.Length > 0 ? ", " + status : "") +
                                         (!allocated && !string.IsNullOrEmpty(distance) && status == notLinkedText ? ", " + distance : "") +
                                         (buildNote.Length > 0 ? ", " + buildNote : "") };
         // The finder's guide (D-pad), right after the node's name, so it is heard first.
@@ -2580,7 +2603,7 @@ public partial class PoE1AccessCore : BaseSettingsPlugin<PoE1AccessSettings>
         if (!_hoverQuiet) _finderQuietRow = 0;
         string guide = Try(() => FinderGuide(skill.Address), "");
         // Without a finder target, the build's next node and the way to it (BuildTree.cs).
-        if (guide.Length == 0) guide = Try(() => BuildGuideLine(skill.Address), "");
+        if (guide.Length == 0 && treeOf == null) guide = Try(() => BuildGuideLine(skill.Address), "");
         if (guide.Length > 0) parts.Add(guide);
 
         // What the node does: the game's own tooltip text when it can be found on screen,
@@ -2594,7 +2617,7 @@ public partial class PoE1AccessCore : BaseSettingsPlugin<PoE1AccessSettings>
             foreach (var (stat, value) in Try(() => skill.Stats.ToList(), new List<(ExileCore.PoEMemory.FilesInMemory.StatsDat.StatRecord, int)>()))
             {
                 // The game's own words when known (keystones' rules too), else the stat in words.
-                var game = Try(() => PassiveStatText(stat, value), new List<string>());
+                var game = Try(() => TreeStatText(stat, value), new List<string>());
                 if (game.Count > 0) { parts.AddRange(game); continue; }
                 string s = StatWords(stat?.Key, value);
                 if (s.Length > 0) parts.Add(s);
@@ -3244,7 +3267,19 @@ public partial class PoE1AccessCore : BaseSettingsPlugin<PoE1AccessSettings>
         if (s.IndexOf("<<set:", StringComparison.Ordinal) >= 0) s = GrammarRegex.Replace(s, "");
         // Controller prompts: "ok <<xbox_button_a>>" -> "ok, A button".
         if (s.IndexOf("<<", StringComparison.Ordinal) >= 0)
-            s = ControllerRegex.Replace(s, m => ", " + PromptName(m.Groups[1].Value) + " ");
+        {
+            // A pause before the button of a label ("craft<<...>>", "ok <<...>>"), none within a
+            // sentence ("Press <<...>> to skip") or a pair ("L3 + D-pad up").
+            string whole = s;
+            bool label = whole.Split(' ').Length <= 3;
+            s = ControllerRegex.Replace(s, m =>
+            {
+                char before = m.Index > 0 ? whole[m.Index - 1] : ' ';
+                bool ends = m.Index + m.Length >= whole.TrimEnd().Length;
+                bool pause = char.IsLetter(before) || label && ends && before == ' ' && m.Index > 1 && char.IsLetter(whole[m.Index - 2]);
+                return (pause ? ", " : " ") + PromptName(m.Groups[1].Value) + " ";
+            });
+        }
         if (s.IndexOf('<') >= 0) s = TagRegex.Replace(s, " ");
         s = s.Replace("{", "").Replace("}", "");
         // Keyword links in mod texts: "[PlayerItemRarity|Item Rarity]" -> "Item Rarity",

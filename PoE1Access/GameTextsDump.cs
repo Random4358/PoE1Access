@@ -83,14 +83,15 @@ public partial class PoE1AccessCore
             string file = Path.Combine(PluginLog.Folder, "game-texts.txt");
             File.WriteAllText(file, sb.ToString());
             PluginLog.Write("Game texts written for research: " + file + " (" + keys.Count + " tables)");
+            Guard("trees check", DumpTrees);
         }
         catch (Exception ex) { PluginLog.Write("Game texts not written: " + ex.Message); }
     }
 
-    private string DataText(long p)
+    private string DataText(long p, int max = 600)
     {
         if (p < 0x10000 || p > 0x7FFF_FFFF_FFFF) return "";
-        string s = Try(() => Mem.ReadStringU(p, 600), "") ?? "";
+        string s = Try(() => Mem.ReadStringU(p, max), "") ?? "";
         if (s.Length < 2 || !s.Any(char.IsLetter)) return "";
         return s.All(ch => ch >= 0x20 && ch < 0xFFF0 && !char.IsSurrogate(ch) || ch == '\n' || ch == '\r') ? s.Replace("\r", "").Replace("\n", " / ") : "";
     }

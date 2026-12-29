@@ -33,45 +33,9 @@ public partial class PoE1AccessCore
         _passiveGraphTriedMs = now;
         try
         {
-            var mem = Mem;
             long rec = GameController.Files.FindFile("Metadata/PassiveSkillGraph.psg");
-            if (rec == 0) return null;
-            long graph = mem.Read<long>(rec + 0x28);
-            long begin = mem.Read<long>(graph + 0x20), end = mem.Read<long>(graph + 0x28);
-            long count = (end - begin) / 24;
-            if (graph == 0 || count <= 0 || count > 50000) return null;
-
-            var rowOfNode = new Dictionary<long, long>();
-            var nodes = new List<long>();
-            for (long k = 0; k < count; k++)
-            {
-                long row = mem.Read<long>(begin + k * 24), node = mem.Read<long>(begin + k * 24 + 16);
-                if (row == 0 || node == 0) continue;
-                rowOfNode[node] = row;
-                nodes.Add(node);
-            }
-
-            var links = new Dictionary<long, List<long>>();
-            foreach (long node in nodes)
-            {
-                long row = rowOfNode[node];
-                var list = new List<long>();
-                foreach (int vec in new[] { 0x40, 0x58 })
-                {
-                    long b = mem.Read<long>(node + vec), e = mem.Read<long>(node + vec + 8);
-                    if (e <= b || e - b > 8 * 64) continue;
-                    for (long p = b; p < e; p += 8)
-                    {
-                        long link = mem.Read<long>(p);
-                        if (link == 0) continue;
-                        long a = mem.Read<long>(link), c = mem.Read<long>(link + 8);
-                        long other = a == node ? c : c == node ? a : 0;
-                        if (other != 0 && rowOfNode.TryGetValue(other, out long otherRow) && !list.Contains(otherRow))
-                            list.Add(otherRow);
-                    }
-                }
-                links[row] = list;
-            }
+            var links = rec == 0 ? null : ReadSkillGraph(rec);
+            if (links == null) return null;
             _passiveLinks = links;
             PluginLog.Write("Passive graph: " + links.Count + " nodes, " + links.Values.Sum(l => l.Count) / 2 + " links");
         }
@@ -80,6 +44,49 @@ public partial class PoE1AccessCore
             PluginLog.Write("Passive graph not read: " + ex.Message);
         }
         return _passiveLinks;
+    }
+
+    /// <summary>The links of a skill graph file (.psg), by PassiveSkills row; null when not readable.</summary>
+    private Dictionary<long, List<long>> ReadSkillGraph(long rec)
+    {
+        var mem = Mem;
+        long graph = mem.Read<long>(rec + 0x28);
+        long begin = mem.Read<long>(graph + 0x20), end = mem.Read<long>(graph + 0x28);
+        long count = (end - begin) / 24;
+        if (graph == 0 || count <= 0 || count > 50000) return null;
+
+        var rowOfNode = new Dictionary<long, long>();
+        var nodes = new List<long>();
+        for (long k = 0; k < count; k++)
+        {
+            long row = mem.Read<long>(begin + k * 24), node = mem.Read<long>(begin + k * 24 + 16);
+            if (row == 0 || node == 0) continue;
+            rowOfNode[node] = row;
+            nodes.Add(node);
+        }
+
+        var links = new Dictionary<long, List<long>>();
+        foreach (long node in nodes)
+        {
+            long row = rowOfNode[node];
+            var list = new List<long>();
+            foreach (int vec in new[] { 0x40, 0x58 })
+            {
+                long b = mem.Read<long>(node + vec), e = mem.Read<long>(node + vec + 8);
+                if (e <= b || e - b > 8 * 64) continue;
+                for (long p = b; p < e; p += 8)
+                {
+                    long link = mem.Read<long>(p);
+                    if (link == 0) continue;
+                    long a = mem.Read<long>(link), c = mem.Read<long>(link + 8);
+                    long other = a == node ? c : c == node ? a : 0;
+                    if (other != 0 && rowOfNode.TryGetValue(other, out long otherRow) && !list.Contains(otherRow))
+                        list.Add(otherRow);
+                }
+            }
+            links[row] = list;
+        }
+        return links;
     }
 
     // Every passive element of the tree the hovered node belongs to, by PassiveSkills row.
@@ -91,11 +98,15 @@ public partial class PoE1AccessCore
         {
             Element parent = UiText.ParentOf(Mem, cur);
             if (parent == null || parent.Address == 0) break;
+            // Another tree (TreeGraphs.cs): no higher than its own window, a part of the root's
+            // second child, so that the whole interface is not searched.
+            if (_treeNow != null && (UiText.ParentOf(Mem, parent)?.Address ?? 0) == UiRoot().Address) { top = cur; break; }
             if (IsGameWord(UiText.Title(Mem, parent), PassivesTitle)) { top = cur; break; }
             top = parent;
             cur = parent;
         }
-        if (_treeElements != null && _treeElementsRoot == top.Address) return _treeElements;
+        // A league's tree gets its elements only when first opened: looked for again then.
+        if (_treeElements != null && _treeElementsRoot == top.Address && (_passiveHoverRow == 0 || _treeElements.ContainsKey(_passiveHoverRow))) return _treeElements;
 
         var map = new Dictionary<long, Element>();
         var queue = new Queue<(Element E, int D)>();
@@ -161,12 +172,15 @@ public partial class PoE1AccessCore
     /// <summary>"allocated", "can be allocated" or "not linked" for a node on the tree.</summary>
     private string PassiveState(long row, HashSet<ushort> allocated, Dictionary<long, Element> elements)
     {
-        if (_passiveIdOfRow.TryGetValue(row, out ushort pid) && allocated.Contains(pid)) return "allocated";
+        if (allocated != null && _passiveIdOfRow.TryGetValue(row, out ushort pid) && allocated.Contains(pid)) return "allocated";
         if (elements.TryGetValue(row, out Element el) && Try(() => el.AsObject<TreePassiveElement>().CanAllocate, false))
             return "can be allocated";
+        // Another tree whose taken nodes are not known (TreeGraphs.cs): nothing is claimed.
+        if (allocated == null) return "";
         // Next to a node you have, with no point to spend now: the game says it cannot be
         // allocated, but it is linked.
-        if (_passiveLinks != null && _passiveLinks.TryGetValue(row, out var near) &&
+        var links = TreeLinks(Environment.TickCount64);
+        if (links != null && links.TryGetValue(row, out var near) &&
             near.Any(o => _passiveIdOfRow.TryGetValue(o, out ushort op) && allocated.Contains(op)))
             return "linked";
         return "not linked";
@@ -198,28 +212,30 @@ public partial class PoE1AccessCore
     private (string Distance, string Links) DescribePassiveLinks(Element hover, long row)
     {
         long now = Environment.TickCount64;
-        var links = PassiveLinks(now);
+        var links = TreeLinks(now);
         if (links == null || !links.TryGetValue(row, out var mine)) return ("", "");
         LearnPassiveRows();
         var elements = TreeElements(hover);
-        var allocated = AllocatedPassives();   // with your class's starting node (PassiveFinder.cs)
+        var allocated = TreeHave();   // with your class's starting node (PassiveFinder.cs)
 
         Vector2 here = Centre(hover);
         var parts = new List<(int Dir, string Text)>();
         foreach (long other in mine)
         {
-            string name = _passiveNameOfRow.TryGetValue(other, out string n) && n.Length > 0 ? n : T("unnamed node", "nodo sin nombre");
+            string name = NodeName(other);
+            string stateName = StateName(PassiveState(other, allocated, elements));
+            if (stateName.Length > 0) stateName = ", " + stateName;
             if (!elements.TryGetValue(other, out Element el)) continue;   // not on this tree (another tree's node)
             Vector2 there = Centre(el);
             // No usable screen positions (ExileApi misreads them after a game patch): the link
             // is named without a direction rather than with a wrong one.
             if (here == Vector2.Zero || there == Vector2.Zero || there == here)
             {
-                parts.Add((8, name + ", " + StateName(PassiveState(other, allocated, elements))));
+                parts.Add((8, name + stateName));
                 continue;
             }
             int dir = DirectionIndex(here, there);
-            parts.Add((dir, DirectionName(dir) + ", " + name + ", " + StateName(PassiveState(other, allocated, elements))));
+            parts.Add((dir, DirectionName(dir) + ", " + name + stateName));
         }
         string linkList = string.Join("; ", parts.OrderBy(p => p.Dir).Select(p => p.Text));
         string linkText = parts.Count == 0 ? "" : T($"Links: {linkList}", $"Enlaces: {linkList}");

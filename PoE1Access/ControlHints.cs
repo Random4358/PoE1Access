@@ -50,12 +50,22 @@ public partial class PoE1AccessCore
         return title;
     }
 
+    // The windows with a title field, and the others (WindowReader.cs) by their place.
+    private List<(string Title, Element E, string Path)> HintPanels()
+    {
+        var panels = (_visiblePanels ?? new List<(string Title, Element E, string Path)>()).ToList();
+        if (!_windowsOpen) return panels;
+        foreach (var w in OpenWindows())
+            if (!panels.Any(p => p.Path == w.FullPath || p.Path.StartsWith(w.FullPath + "/", StringComparison.Ordinal))) panels.Add((w.FullPath, w.E, w.FullPath));
+        return panels;
+    }
+
     private void PollControlHints(long now)
     {
         if (now < _nextHintsPollMs) return;
         _nextHintsPollMs = now + 400;
 
-        var panels = _visiblePanels ?? new List<(string Title, Element E, string Path)>();
+        var panels = HintPanels();
         string panelsSig = string.Join("|", panels.Select(p => p.Title));
         if (panelsSig != _lastHintsPanels)
         {
@@ -93,7 +103,7 @@ public partial class PoE1AccessCore
     /// <summary>Hold L3 in a window: its controls again. False when there is nothing to say.</summary>
     private bool SayControlsAgain()
     {
-        var panels = _visiblePanels ?? new List<(string Title, Element E, string Path)>();
+        var panels = HintPanels();
         var say = new List<string>();
         // The game's button legend for the current screen (in play too).
         if (_legendNow.Count > 0) { string legendList = string.Join(". ", _legendNow); say.Add(T($"Controls: {legendList}", $"Controles: {legendList}")); }

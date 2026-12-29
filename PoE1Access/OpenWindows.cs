@@ -22,9 +22,38 @@ public partial class PoE1AccessCore
     private sealed class OpenWindow
     {
         public Element E;
-        public string Path;
+        public string Path, FullPath;   // in the container; from the interface's root
         public List<string> Texts = new List<string>();
         public List<Entity> Items = new List<Entity>();
+        public List<WindowLine> Lines = new List<WindowLine>();   // the texts, with where each is
+    }
+
+    private readonly record struct WindowLine(string Text, string Name, string Path, Element E, bool Prompt);   // Prompt: names a controller button
+
+    private string _windowBoxPath = "root";
+    private readonly HashSet<long> _layersHidden = new HashSet<long>();
+
+    /// <summary>The windows outside the container: layers of the interface that were hidden and show
+    /// now (the Sanctum's map, workers, "Reward Received", "Set Item Price").</summary>
+    private List<OpenWindow> OpenLayers()
+    {
+        var found = new List<OpenWindow>();
+        var mem = Mem;
+        Element box = WindowBox();
+        Element holder = box == null ? null : UiText.ParentOf(mem, box);
+        if (holder == null || holder.Address == 0) return found;
+        foreach (var (e, i) in Numbered(holder))
+        {
+            if (e.Address == box.Address) continue;
+            if (!UiText.VisibleLocal(mem, e)) { _layersHidden.Add(e.Address); continue; }
+            if (!_layersHidden.Contains(e.Address) || UiText.Name(mem, e) == "death_screen") continue;
+            var w = ReadWindow(e, i.ToString(), PathAbove(_windowBoxPath) + "/" + i);
+            // A dialog's message is said with its button (PollFocus).
+            if (w.Lines.Count > 0 && !w.Lines.Any(l => l.Name == "message_label")) found.Add(w);
+        }
+        return found;
+
+        string PathAbove(string p) => p.LastIndexOf('/') is int cut && cut > 0 ? p.Substring(0, cut) : p;
     }
 
     private long _openWindowsMs = -1000, _windowBoxAddr, _windowBoxTriedMs = -10000;
@@ -54,8 +83,8 @@ public partial class PoE1AccessCore
             if (!UiText.VisibleLocal(mem, holder) || UiText.Name(mem, holder).StartsWith("nav_bar", StringComparison.Ordinal)) continue;
             var parts = Numbered(holder).Where(k => UiText.VisibleLocal(mem, k.E)).ToList();
             bool holds = parts.Count > 0 && Try(() => holder.ChildCount, 0L) > 20;   // the holder of 67 windows
-            if (holds) foreach (var (e, i) in parts) found.Add(ReadWindow(e, at + "/" + i));
-            else found.Add(ReadWindow(holder, at.ToString()));
+            if (holds) foreach (var (e, i) in parts) found.Add(ReadWindow(e, at + "/" + i, _windowBoxPath + "/" + at + "/" + i));
+            else found.Add(ReadWindow(holder, at.ToString(), _windowBoxPath + "/" + at));
         }
         return found;
     }
@@ -68,16 +97,16 @@ public partial class PoE1AccessCore
             if (kids[i] != null && kids[i].Address != 0) yield return (kids[i], i);
     }
 
-    private OpenWindow ReadWindow(Element window, string path)
+    private OpenWindow ReadWindow(Element window, string path, string fullPath)
     {
         var mem = Mem;
-        var w = new OpenWindow { E = window, Path = path };
-        var stack = new Stack<(Element E, int D)>();
-        stack.Push((window, 0));
+        var w = new OpenWindow { E = window, Path = path, FullPath = fullPath };
+        var stack = new Stack<(Element E, int D, string P)>();
+        stack.Push((window, 0, ""));
         int seen = 0;
         while (stack.Count > 0 && seen++ < 3000)
         {
-            var (e, d) = stack.Pop();
+            var (e, d, p) = stack.Pop();
             if (d > 0 && !UiText.VisibleLocal(mem, e)) continue;
             if (Try(() => UiText.TypeOf(mem, e) == ElementType.InventoryItem, false))
             {
@@ -85,10 +114,11 @@ public partial class PoE1AccessCore
                 if (item != null && item.Address != 0 && !w.Items.Any(i => i.Address == item.Address)) w.Items.Add(item);
                 continue;
             }
-            string t = CleanText(UiText.Text(mem, e));
-            if (t.Length > 0 && w.Texts.Count < 400) w.Texts.Add(t);
+            string raw = UiText.Text(mem, e);
+            string t = CleanText(raw);
+            if (t.Length > 0 && w.Texts.Count < 400) { w.Texts.Add(t); w.Lines.Add(new WindowLine(t, UiText.Name(mem, e), p, e, raw.Contains("<<xbox_", StringComparison.OrdinalIgnoreCase) || raw.Contains("<<ps_", StringComparison.OrdinalIgnoreCase))); }
             if (d >= 16) continue;
-            foreach (var (k, _) in Numbered(e).Reverse()) stack.Push((k, d + 1));
+            foreach (var (k, n) in Numbered(e).Reverse()) stack.Push((k, d + 1, p + "/" + n));
         }
         return w;
     }
@@ -100,7 +130,7 @@ public partial class PoE1AccessCore
         var mem = Mem;
         if (_windowBoxAddr != 0)
         {
-            Element kept = Try(() => Game.GetObject<Element>(_windowBoxAddr), null);
+            Element kept = Try(() => Game?.GetObject<Element>(_windowBoxAddr) ?? RemoteMemoryObject.GetObjectStatic<Element>(_windowBoxAddr), null);
             if (kept != null && HoldsNavBar(kept)) return kept;
             _windowBoxAddr = 0;
         }
@@ -113,6 +143,7 @@ public partial class PoE1AccessCore
                 if (HoldsNavBar(e))
                 {
                     _windowBoxAddr = e.Address;
+                    _windowBoxPath = "root/" + a + "/" + b;
                     PluginLog.Write("Windows are held at root/" + a + "/" + b);
                     return e;
                 }

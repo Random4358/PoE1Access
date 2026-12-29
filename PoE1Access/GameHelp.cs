@@ -68,9 +68,10 @@ public partial class PoE1AccessCore
             int at = (int)(i * f.Length);
             string id = DataText(BitConverter.ToInt64(block, at));
             if (id.Length == 0) continue;
+            int max = IsWindowHelp(id) ? 4000 : 600;
             // The controller's wording where the row has one.
-            string text = CleanText(DataText(BitConverter.ToInt64(block, at + 0x10)).Replace(" / ", " "));
-            if (text.Length == 0) text = CleanText(DataText(BitConverter.ToInt64(block, at + 8)).Replace(" / ", " "));
+            string text = CleanText(DataText(BitConverter.ToInt64(block, at + 0x10), max).Replace(" / ", " "));
+            if (text.Length == 0) text = CleanText(DataText(BitConverter.ToInt64(block, at + 8), max).Replace(" / ", " "));
             if (text.Length > 0) rows[id] = text;
         }
         if (rows.Count < 1000) return false;
@@ -93,6 +94,9 @@ public partial class PoE1AccessCore
                 }
             }
 
+        // What the game says of its windows on their info icons (WindowReader.cs).
+        _windowHelp = rows.Where(kv => kv.Value.Length >= 20 && IsWindowHelp(kv.Key)).ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.Ordinal);
+
         var known = new List<string>();
         foreach (var kv in rows)
             if (kv.Key.IndexOf("Tutorial", StringComparison.Ordinal) >= 0 && !kv.Key.StartsWith("Options", StringComparison.Ordinal) && kv.Value.Length >= 15)
@@ -105,6 +109,10 @@ public partial class PoE1AccessCore
                         (help.Count > 0 ? "; e.g. \"" + help.First().Key + "\" -> \"" + help.First().Value + "\"" : ""));
         return true;
     }
+
+    private static bool IsWindowHelp(string id) =>
+        id.EndsWith("WindowInfo", StringComparison.Ordinal) || id.EndsWith("InfoHover", StringComparison.Ordinal) ||
+        id.EndsWith("UIInfo", StringComparison.Ordinal) || id.EndsWith("UIInformation", StringComparison.Ordinal);
 
     // The Tips table: its controller wording (+0x10) or its text (+8).
     private List<string> TipsTexts()
