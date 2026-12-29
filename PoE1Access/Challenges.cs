@@ -26,6 +26,7 @@ public partial class PoE1AccessCore
     private Element _challengeWindow;
     private long _nextChallengeMs, _challengeLine, _challengePage, _challengeRowsMs;
     private List<(Element Row, Element Light)> _challengeRows = new List<(Element, Element)>();
+    private long _challengePageNext, _challengePageAtMs;
     private bool _challengeOpen;   // the row you are on is expanded
 
     /// <summary>The page shown and its list of rows, or null when it is not the Challenges window.</summary>
@@ -60,7 +61,7 @@ public partial class PoE1AccessCore
     {
         if (w.Lines.Count < 20 || Try(() => ChallengeList(w.E), null) == null) return false;
         _challengeWindow = w.E;
-        _challengeLine = _challengePage = 0;
+        _challengeLine = _challengePage = _challengePageNext = 0;
         PluginLog.Write("Challenges window: [" + w.FullPath + "]");
         return true;
     }
@@ -77,6 +78,9 @@ public partial class PoE1AccessCore
         long page = Kids(pages).FirstOrDefault(p => UiText.VisibleLocal(mem, p))?.Address ?? 0;
         if (page != 0 && page != _challengePage)
         {
+            // In a moment, after the tab's own name (PollFocus).
+            if (page != _challengePageNext) { _challengePageNext = page; _challengePageAtMs = now + 300; }
+            if (now < _challengePageAtMs) return;
             if (ChallengeList(_challengeWindow) is not { } shown) return;   // still filling in
             bool first = _challengePage == 0;
             _challengePage = page;
@@ -108,11 +112,12 @@ public partial class PoE1AccessCore
         bool open = Down(row, 1) is { } body && UiText.VisibleLocal(mem, body);
         if (line != _challengeLine)
         {
+            bool moved = _challengeLine != 0;   // a tab's first row waits for how many are complete
             _challengeLine = line;
             _challengeOpen = open;
             string text = ChallengeRow(mem, head, row, open);
             if (text.Length == 0) { PluginLog.Write("Challenges: not a row, " + line.ToString("X") + " \"" + FirstText(head, 4, null) + "\""); return; }
-            Say(text, true);
+            Say(text, moved);
         }
         else if (open != _challengeOpen)
         {
