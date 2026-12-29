@@ -420,7 +420,7 @@
  "Item slot, empty": "ช่องไอเทม ว่าง",
  "Items": "ไอเทม",
  "Items are read from the game's data: name, rarity, mods, and what they need. In the inventory, hold L3 for a second and a half to hear every item in your bag. F5 and F6 go through your bag from the keyboard.": "ไอเทมถูกอ่านจากข้อมูลของเกม: ชื่อ ความหายาก ม็อด และสิ่งที่ต้องใช้ ในช่องเก็บของ กด L3 ค้างหนึ่งวินาทีครึ่งเพื่อฟังทุกไอเทมในกระเป๋า F5 และ F6 เลื่อนไปตามกระเป๋าจากคีย์บอร์ด",
- "Items heard and named": "ไอเทมที่มีเสียงและบอกชื่อ",
+ "Minimum item quality": "คุณภาพขั้นต่ำของไอเทม",
  "Items on the ground keep sounding from where they lie, faster as you get closer. Chests knock, and shrines, waypoints, portals and the stash have sounds of their own.": "ไอเทมบนพื้นส่งเสียงต่อเนื่องจากที่ที่มันอยู่ เร็วขึ้นเมื่อคุณเข้าใกล้ หีบส่งเสียงเคาะ และศาล เวย์พอยน์ พอร์ทัล และคลังเก็บของมีเสียงของตัวเอง",
  "Izaro is fought three times, in the Aspirant's Trials: the first ends when he is down to two thirds of his life, the second at one third, the third when he dies. Each fight has a waiting room with a stash before the arena; once in the arena you cannot go back until it is over.": "สู้กับอิซาโรสามครั้งใน Aspirant's Trials: ครั้งแรกจบเมื่อเขาเหลือสองในสามของพลังชีวิต ครั้งที่สองเหลือหนึ่งในสาม ครั้งที่สามเมื่อเขาตาย แต่ละการต่อสู้มีห้องรอพร้อมคลังเก็บของก่อนเวที เมื่อเข้าเวทีแล้วกลับไม่ได้จนกว่าจะจบ",
  "Jewel sockets": "ช่องจิวเวล",

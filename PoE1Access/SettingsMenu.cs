@@ -68,7 +68,7 @@ public partial class PoE1AccessCore
                 Vol(T("Guide", "Guía"), Settings.GuideVolume, _ => SampleSound("guide"))),
             new MenuItem
             {
-                Label = T("Items heard and named", "Objetos que suenan y se nombran"), Range = Settings.LootFilter, Step = 1,
+                Label = T("Minimum item quality", "Calidad mínima de los objetos"), Range = Settings.LootFilter, Step = 1,
                 Words = v => v == 0 ? T("all items", "todos los objetos") : v == 1 ? T("magic or better", "mágicos o mejores")
                            : v == 2 ? T("rare or better", "raros o mejores") : T("unique only", "solo únicos"),
             },

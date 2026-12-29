@@ -769,13 +769,13 @@ internal sealed partial class Navigator
 
     /// <summary>The cue for an item on the ground, or null for an item that should stay quiet.</summary>
     public Func<Entity, Synth.Loot?> LootKind;
-    public Func<Entity, bool> ItemNamed;          // the player's choice of items, for their names
+    public Func<Entity, bool?> ItemChosen;        // of the player's minimum quality; null: not read yet
 
     /// <summary>The player's choice of items: a change counts for the items already seen too.</summary>
     public int ItemChoice
     {
         get => _itemChoice;
-        set { if (value != _itemChoice) { _itemChoice = value; _lootKinds.Clear(); } }
+        set { if (value != _itemChoice) { _itemChoice = value; _lootKinds.Clear(); _itemChosen.Clear(); } }
     }
     private int _itemChoice;
     public Func<float> LootVolume;
@@ -842,7 +842,7 @@ internal sealed partial class Navigator
             try { id = e.Address ^ ((long)e.Id << 48); g = e.GridPosNum; } catch { continue; }
             float dist = (g - p).Length();
             if (dist > LootCells) continue;
-            if (!LootShown(e)) continue;   // hidden by the game's loot filter
+            if (!LootShown(e)) continue;   // hidden by the game's loot filter or the minimum quality
             if (!_lootKinds.TryGetValue(id, out var kind))
             {
                 kind = Try(() => LootKind(e), (Synth.Loot?)null);
@@ -970,7 +970,7 @@ internal sealed partial class Navigator
             bool due = !st.Said ||
                        (st.WentAway && (cat == Cat.Items || now - st.SaidAtMs >= RearmMs));
             if (!due) continue;
-            if (cat == Cat.Items && ItemNamed != null && !ItemNamed(e)) continue;   // still due, should the choice change
+            if (cat == Cat.Items && !LootShown(e)) continue;   // still due, should the choice change
 
             string dir = dist < 2.5f ? T("here", "aquí") : DirName(ScreenDir(p, g));
             string what = Describe(e, itemName);
@@ -1714,7 +1714,7 @@ internal sealed partial class Navigator
         if (cat == Cat.Death) return DeathList();
         var list = Entities().Where(e => Category(e) == cat && !IsMe(e));
         if (cat == Cat.Enemies) list = list.Where(OnScreen);   // only what a sighted player sees
-        if (cat == Cat.Items) list = list.Where(LootShown);      // what the game's loot filter shows
+        if (cat == Cat.Items) list = list.Where(LootShown);      // what the game's loot filter and the minimum quality let through
         if (cat == Cat.Exits) list = list.Where(e => !HiddenExit(e));
         if (cat == Cat.Quest) list = list.Where(e => !HiddenQuest(e));
         var items = list.Select(Of).ToList();

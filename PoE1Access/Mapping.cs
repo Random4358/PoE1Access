@@ -59,8 +59,25 @@ internal sealed partial class Navigator
 
     private long _labelsArea;
 
-    /// <summary>Whether an item on the ground is one the game's loot filter shows.</summary>
-    private bool LootShown(Entity e) => !FollowLootFilter || !_labelsShown || _shownLoot.Contains(Try(() => e.Address, 0L));
+    /// <summary>
+    /// Whether an item on the ground is there for the mod at all: the game's loot filter shows it and
+    /// it is of the player's minimum quality. Its sound, its name and the scanner all ask this.
+    /// </summary>
+    private bool LootShown(Entity e) =>
+        (!FollowLootFilter || !_labelsShown || _shownLoot.Contains(Try(() => e.Address, 0L))) && Chosen(e);
+
+    private readonly Dictionary<long, bool> _itemChosen = new Dictionary<long, bool>();
+
+    // One not read yet is left out until it is: the next look has it.
+    private bool Chosen(Entity e)
+    {
+        if (_itemChoice == 0 || ItemChosen == null) return true;
+        long id = Try(() => e.Address ^ ((long)e.Id << 48), 0L);
+        if (_itemChosen.TryGetValue(id, out bool known)) return known;
+        if (Try(() => ItemChosen(e), (bool?)null) is not { } chosen) return false;
+        if (_itemChosen.Count > 2000) _itemChosen.Clear();
+        return _itemChosen[id] = chosen;
+    }
 
     public static bool IsMapDevice(Entity e)
     {

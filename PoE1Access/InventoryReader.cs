@@ -298,9 +298,13 @@ public partial class PoE1AccessCore
     private Synth.Loot? LootKindOf(Entity ground) =>
         ItemKind(ground, out ItemRarity rarity, out bool gear) is { } kind && ItemWanted(kind, rarity, gear, Settings.LootFilter.Value) ? kind : null;
 
-    /// <summary>Whether the player's choice lets this item be named; one not read yet is.</summary>
-    private bool ItemNamed(Entity ground) =>
-        Settings.LootFilter.Value == 0 || ItemKind(ground, out ItemRarity rarity, out bool gear) is not { } kind || ItemWanted(kind, rarity, gear, Settings.LootFilter.Value);
+    /// <summary>Whether an item is of the player's minimum quality; null while it cannot be read yet.</summary>
+    private bool? ItemChosen(Entity ground)
+    {
+        if (Settings.LootFilter.Value == 0) return true;
+        if (ItemKind(ground, out ItemRarity rarity, out bool gear) is not { } kind || gear && kind == Synth.Loot.Other) return null;   // gear without its mods: not read yet
+        return ItemWanted(kind, rarity, gear, Settings.LootFilter.Value);
+    }
 
     // The player's choice of items, by quality (as in Poe2Access, with a step for each quality):
     // 0 all, 1 magic or better, 2 rare or better, 3 unique only. Only gear is chosen by its quality:

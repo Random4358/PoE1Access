@@ -12,12 +12,12 @@ library; nothing of the game's is copied. A unique adds the game's unique drop s
 magic item the mod's rarity tone (three notes for rare, one for magic). "Loot uses the game's own
 drop sounds" in the F3 menu (GameLootSounds) switches back to the mod's own sounds, which are
 also used if the game's cannot be played. You can turn loot sounds off (LootSounds) or
-change their volume (LootVolume). "Items heard and named" in the mod's settings menu (LootFilter)
-chooses which items on the ground sound and are named as you come near: all, magic or better,
-rare or better, or unique only. Only gear, flasks and jewels are chosen by quality: currency, gems,
-quest items, maps, scarabs, fragments, divination cards, Viscera and the like come through at
-every step; Scrolls of Wisdom and Portal Scrolls with the first two. The scanner's
-Items category lists every item.
+change their volume (LootVolume). "Minimum item quality" in the mod's settings menu
+(LootFilter) chooses which items on the ground the mod tells you about: all, magic or better, rare
+or better, or unique only. The rest make no sound, are not named and are not in the scanner. Only
+gear, flasks and jewels are chosen by quality: currency, gems, quest items, maps, scarabs,
+fragments, divination cards, Viscera and the like come through at every step; Scrolls of Wisdom
+and Portal Scrolls with the first two.
 Other players near you make a quick double tap (PlayerSounds, "Other player sounds" in the F3
 menu), and the scanner lists them under Other players.
 
