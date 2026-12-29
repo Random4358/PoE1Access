@@ -2450,6 +2450,9 @@ public partial class PoE1AccessCore : BaseSettingsPlugin<PoE1AccessSettings>
         _hoverGeneric = false;   // items, passives and slots have their own tooltips
         if (type == ElementType.PassivePoint)
         {
+            // A closed tree keeps a node selected: on entering the game the Atlas's start was read
+            // out (29 Dec 2026).
+            if (!Try(() => UiText.Visible(Mem, hover), true) && !(_openPanels != null && _openPanels.Any(t => IsGameWord(t, PassivesTitle)))) return "";
             string passive = Guard("passive", () => DescribePassive(hover, tipParts));
             if (!string.IsNullOrEmpty(passive)) return passive;
         }

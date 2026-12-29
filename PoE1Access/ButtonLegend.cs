@@ -82,12 +82,12 @@ public partial class PoE1AccessCore
     private long _legendPendingSinceMs;
     private const int LegendSettleMs = 400;
     private List<string> _legendNow = new List<string>();
+    private List<string> _bindingPrompts = new List<string>();
     private bool _bindingMode, _legendWasBusy, _bindingHowSaid, _bindingListOpen;
     private string _bindingDetailsPending = "";
     private long _bindingDetailsSinceMs;
     private long _guideCommandMs = -100000, _nextBindSlotPollMs;
     private long _bindingLastSeenMs;
-    private string _bindingSlot = "";
     private string _bindingDetailsSig = "";
     private string _bindingStickDir = "";
 
@@ -142,18 +142,20 @@ public partial class PoE1AccessCore
         if (binding && !_bindingMode)
         {
             _bindingMode = true;
+            _slotSaid = "";
+            _slotJustOpened = true;
             _bindingDetailsSig = "";
             string why = "";
-            string how = _bindingHowSaid ? "" : ". " + T("Move to a slot and its skill is said; A opens the skills you can put there, and the one you move to is read; B goes back", "Muévete a una ranura y se dice su habilidad; A abre las habilidades que puedes poner ahí, y se lee la que seleccionas; B vuelve atrás");
+            string how = _bindingHowSaid ? "" : ". " + T("Push the stick toward a button's slot and its skill is said; A opens the skills you can put there, and the one you move to is read; B goes back", "Empuja el stick hacia la ranura de un botón y se dice su habilidad; A abre las habilidades que puedes poner ahí, y se lee la que seleccionas; B vuelve atrás");
             _bindingHowSaid = true;
             Say(T("Skill binding", "Asignación de habilidades") + why + (entries.Count > 0 ? ". " + string.Join(". ", entries) : "") + how, true);
+            _bindingPrompts = entries;
             _legendSig = string.Join("|", entries.OrderBy(x => x, StringComparer.Ordinal));
             return;
         }
         if (!binding && _bindingMode && now - _bindingLastSeenMs > 1200)
         {
             _bindingMode = false;
-            _bindingSlot = "";
             _bindingListOpen = false;
             Say(T("Skill binding closed", "Asignación de habilidades cerrada"), true);
             _legendSig = string.Join("|", entries.OrderBy(x => x, StringComparer.Ordinal));
@@ -165,7 +167,9 @@ public partial class PoE1AccessCore
             if (_skillsBar == null) SkillBindingDetails();   // finds the skill bar
             // The skill list is open while its details box shows. Its skill is said once the box
             // has settled (it fills in over a moment), and cuts off whatever was being said.
+            bool listWas = _bindingListOpen;
             _bindingListOpen = details.Count > 0;
+            if (listWas && !_bindingListOpen) _slotSaid = "";   // back at the slot: said again, with the skill you put there
             if (!_bindingListOpen) _bindingDetailsSig = "";   // opening the list again says its skill again
             string dsig = string.Join("|", details);
             if (dsig != _bindingDetailsPending) { _bindingDetailsPending = dsig; _bindingDetailsSinceMs = now; }
@@ -195,7 +199,14 @@ public partial class PoE1AccessCore
         if (now - _legendPendingSinceMs < LegendSettleMs) return;
         _legendSig = sig;
         // Said when they appear (a window opening, an item selected) and when they change.
-        if ((uiBusy || binding) && entries.Count > 0)
+        if (binding && !uiBusy)
+        {
+            // Moving between slots adds and drops prompts ("X: Cycle Behaviour"): only the new ones.
+            var fresh = entries.Where(e => !_bindingPrompts.Contains(e)).ToList();
+            _bindingPrompts = entries;
+            if (fresh.Count > 0) Say(string.Join(". ", fresh), false);
+        }
+        else if (uiBusy && entries.Count > 0)
             Say(T($"Controls: {string.Join(". ", entries)}", $"Controles: {string.Join(". ", entries)}"), false);
     }
 
@@ -470,15 +481,51 @@ public partial class PoE1AccessCore
         e == null || e.Address == 0 ? null : Try<Element>(() => Game.GetObject<Element>(e.Address), null);
     private long _nextSkillsBarSearchMs;
 
-    // ---- Binding mode: the slot you move to ----
+    // ---- Binding mode: the slot you are on ----
     //
-    // The skill bar's slots are named skillA, skillB, skillX, skillY, skillDpadU/R/D/L. Moving
-    // onto one sets a byte at +0x128 (+0x130 after the patch's 8-byte shift) to 1 for about a
-    // third of a second (found 20 Nov 2026); each slot's icon (its "icon1" child, or "icon4" on
-    // the D-pad) holds the picture of the skill bound there ("Art/2DArt/SkillIcons/
-    // ghostlythrow.dds"), which the skill's own data names too.
-    private string _lastSlotSaid = "";
-    private long _slotSaidMs;
+    // The skill bar keeps the slot you are on as a number: 0 A, 1 B, 2 X, 3 Y (the right stick's
+    // down, right, left and up), found 29 Dec 2026 by recording the whole bar while the stick was
+    // moved; it changes at once and stays. It lies right before the bar's pointer to its skill
+    // list (its second part), after the number of the mode, near the end of a large object
+    // (+0x6B70 on that version), so it is found by that pointer and a patch may move it.
+    //
+    // Until then the mod took a byte at +0x130 of the slots for "you moved here". That byte comes
+    // and goes by itself on every element: the names said were of random slots, late or never.
+    private long _slotFieldBar;
+    private int _slotFieldAt = -1;
+    private string _slotSaid = "";
+    private bool _slotJustOpened;
+
+    private int SelectedSlot(Element bar)
+    {
+        var mem = Mem;
+        if (_slotFieldBar != bar.Address)
+        {
+            _slotFieldBar = bar.Address;
+            _slotFieldAt = -1;
+            var kids = Try<IList<Element>>(() => bar.Children, null);
+            int size = (int)Math.Max(0x1000, Math.Min(0x10000, Try(() => mem.Read<long>(bar.Address + 8), 0L)));   // an element begins with its size
+            byte[] b = Try(() => mem.ReadBytes(bar.Address, size), null);
+            _slotFieldAt = b == null || kids == null || kids.Count < 2 ? -1 : SlotFieldIn(b, kids[1].Address);
+            PluginLog.Write("Skill binding: the selected slot is " + (_slotFieldAt < 0 ? "not found" : "at +0x" + _slotFieldAt.ToString("X")) + " of " + size.ToString("X"));
+        }
+        if (_slotFieldAt < 0) return -1;
+        int slot = Try(() => mem.Read<int>(bar.Address + _slotFieldAt), -1);
+        return slot >= 0 && slot < 8 ? slot : -1;
+    }
+
+    /// <summary>Where the slot number is in the bar's bytes: before the last pointer to its skill
+    /// list, two small numbers, the mode and the slot; -1 when there is none.</summary>
+    private static int SlotFieldIn(byte[] bar, long list)
+    {
+        for (int o = (bar.Length - 8) & ~7; o >= 0x208; o -= 8)
+            if (BitConverter.ToInt64(bar, o) == list)
+            {
+                int mode = BitConverter.ToInt32(bar, o - 8), slot = BitConverter.ToInt32(bar, o - 4);
+                if (mode >= 0 && mode < 16 && slot >= -1 && slot < 16) return o - 4;
+            }
+        return -1;
+    }
 
     // "2 of 3" for the skill shown in the list, from the list's entries (the skill bar's second
     // part, then its second part: an entry per skill, each with the skill's picture). With only
@@ -504,7 +551,7 @@ public partial class PoE1AccessCore
                     long p = mem.Read<long>(e.Address + 0x230 + UiText.Shift);
                     long t = p > 0x10000 ? mem.Read<long>(p + 8) : 0;
                     string path = t > 0x10000 ? ReadAsciiOrWide(t) : "";
-                    if (path.IndexOf("SkillIcons/", StringComparison.OrdinalIgnoreCase) >= 0) icon = path;
+                    if (PictureFile(path).Length > 0) icon = path;
                 }
                 catch { }
                 if (d >= 3) continue;
@@ -512,10 +559,7 @@ public partial class PoE1AccessCore
                 if (kids != null) foreach (Element k in kids) stack.Push((k, d + 1));
             }
             if (icon.Length == 0) continue;
-            string file = icon.Substring(icon.IndexOf("SkillIcons/", StringComparison.OrdinalIgnoreCase) + 11);
-            int cut = file.IndexOfAny(new[] { '.', '|' });
-            if (cut > 0) file = file.Substring(0, cut);
-            names.Add(SkillNameForIcon(file));
+            names.Add(SkillNameForIcon(PictureFile(icon)));
         }
         if (names.Count == 0) return "";
         if (names.Count == 1) return T("the only skill you can put here; socket skill gems in your gear for more", "la única habilidad que puedes poner aquí; engarza gemas de habilidad en tu equipo para tener más");
@@ -528,38 +572,24 @@ public partial class PoE1AccessCore
         var mem = Mem;
         Element bar = Fresh(_skillsBar);
         if (bar == null) return;
+        int at = SelectedSlot(bar);
+        if (at < 0) return;
         Element main = ChildNamed(bar, "main", 1);
         Element container = ChildNamed(main ?? bar, "skills_container", 2);
-        Element indicators = ChildNamed(main ?? bar, "indicator_container", 2);
-        var slots = Try<IList<Element>>(() => container?.Children, null);
-        if (slots == null) return;
-        var marks = Try<IList<Element>>(() => indicators?.Children, null) ?? new List<Element>();
-        // The selected slot pulses for a moment (a byte at +0x128 set to 1), on the slot itself,
-        // one of its pictures, or its twin in the indicator row.
-        bool Pulsing(Element e, int depth)
-        {
-            if (e == null || e.Address == 0) return false;
-            if (Try(() => mem.Read<byte>(e.Address + 0x128 + UiText.Shift), (byte)0) == 1) return true;
-            if (depth <= 0) return false;
-            var kids = Try<IList<Element>>(() => e.Children, null);
-            if (kids == null || kids.Count > 20) return false;
-            foreach (Element k in kids) if (Pulsing(k, depth - 1)) return true;
-            return false;
-        }
-        foreach (Element slot in slots)
-        {
-            string name = UiText.Name(mem, slot);
-            if (!name.StartsWith("skill") || name == "skills_container") continue;
-            Element twin = marks.FirstOrDefault(m => UiText.Name(mem, m) == name);
-            if (!Pulsing(slot, 4) && !Pulsing(twin, 4)) continue;
-            // The mark lasts about a third of a second; moving back to the same slot later says it again.
-            if (name == _lastSlotSaid && now - _slotSaidMs < 450) continue;
-            _lastSlotSaid = name;
-            _slotSaidMs = now;
-            string skill = SlotSkill(slot);
-            Say(SlotButton(name) + ": " + (skill.Length > 0 ? skill : T("empty", "vacía")), true);
-            return;
-        }
+        // In the order the bar holds them: A, B, X, Y, then the D-pad's.
+        var parts = Try<IList<Element>>(() => container?.Children, null) ?? new List<Element>();
+        var slots = parts.Where(p => { string n = UiText.Name(mem, p); return n.StartsWith("skill") && n.Length <= 10; }).ToList();
+        if (at >= slots.Count) return;
+        Element slot = slots[at];
+        // A held trigger shows each button's other skill.
+        bool Held(string icon) { Element e = parts.FirstOrDefault(p => UiText.Name(mem, p) == icon); return e != null && Try(() => UiText.VisibleLocal(mem, e), false); }
+        string with = (Held("left_trigger_icon_pressed") ? GlyphWord("triggerleft", "") + ", " : "") + (Held("right_trigger_icon_pressed") ? GlyphWord("triggerright", "") + ", " : "");
+        string skill = SlotSkill(slot);
+        string text = with + SlotButton(UiText.Name(mem, slot)) + ": " + (skill.Length > 0 ? skill : T("empty", "vacía"));
+        if (text == _slotSaid) return;
+        _slotSaid = text;
+        Say(text, !_slotJustOpened);   // the first one waits for "Skill binding" to be said
+        _slotJustOpened = false;
     }
 
     private static string SlotButton(string slot) => slot switch
@@ -627,14 +657,21 @@ public partial class PoE1AccessCore
                 if (s > 0x10000) icon = ReadAsciiOrWide(s);
             }
             catch { }
-            int at = icon.IndexOf("SkillIcons/", StringComparison.OrdinalIgnoreCase);
-            if (at < 0) continue;
-            string file = icon.Substring(at + 11);
-            int cut = file.IndexOfAny(new[] { '.', '|' });
-            if (cut > 0) file = file.Substring(0, cut);
-            return SkillNameForIcon(file);
+            string file = PictureFile(icon);
+            if (file.Length > 0) return SkillNameForIcon(file);
         }
         return "";
+    }
+
+    /// <summary>The file name of a skill's picture ("Art/2DArt/SkillIcons/ghostlythrow.dds|0,0" ->
+    /// "ghostlythrow"), "" for any other picture. A skill may borrow a buff's: Blood and Sand
+    /// shows "BuffIcons/SandStance", which was read as an empty slot until 29 Dec 2026.</summary>
+    private static string PictureFile(string path)
+    {
+        if (path.IndexOf("Icons/", StringComparison.OrdinalIgnoreCase) < 0) return "";
+        int end = path.IndexOf(".dds", StringComparison.OrdinalIgnoreCase);
+        if (end < 0) return "";
+        return path.Substring(path.LastIndexOf('/', end) + 1, end - path.LastIndexOf('/', end) - 1);
     }
 
     private string SkillNameForIcon(string iconFile)
@@ -651,6 +688,16 @@ public partial class PoE1AccessCore
                     string name = CleanText(Try(() => active.DisplayName, "") ?? "");
                     if (name.Length > 0) return name;
                 }
+            }
+        // Blood and Sand shows the stance you are in, a picture its own data does not name.
+        if (skills != null && iconFile.EndsWith("Stance", StringComparison.OrdinalIgnoreCase))
+            foreach (var s in skills)
+            {
+                var active = Try(() => s.EffectsPerLevel?.SkillGemWrapper?.ActiveSkill, null);
+                string inner = Try(() => active?.InternalName, "") ?? "";
+                if (inner.IndexOf("blood", StringComparison.OrdinalIgnoreCase) < 0 || inner.IndexOf("sand", StringComparison.OrdinalIgnoreCase) < 0) continue;
+                string name = CleanText(Try(() => active.DisplayName, "") ?? "");
+                if (name.Length > 0) return name;
             }
         // Words from the file name: "ghostlythrow" stays as it is, "iconbasicattack" -> "basic attack".
         string w = iconFile.StartsWith("icon", StringComparison.OrdinalIgnoreCase) ? iconFile.Substring(4) : iconFile;
