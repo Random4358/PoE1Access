@@ -528,7 +528,7 @@ public partial class PoE1AccessCore : BaseSettingsPlugin<PoE1AccessSettings>
                 _nav.DescribeAreas = Settings.DescribeAreas.Value;
                 _nav.EnemyDirections = Settings.EnemyDirections.Value;
                 _nav.CrosshairBeep = Settings.CrosshairBeep.Value;
-                _nav.TargetTone = Settings.TargetTone.Value;
+                _nav.TargetTone = Settings.TargetHum.Value;
                 _nav.ReviverAlerts = Settings.ReviverAlerts.Value;
                 _nav.AnnounceTarget = Settings.AnnounceTarget.Value;
                 _nav.QuietFights = Settings.QuietFights.Value;

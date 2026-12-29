@@ -113,7 +113,7 @@ public partial class PoE1AccessCore
                     Label = T("Which loot sounds", "Qué sonidos de botín"), Range = Settings.LootFilter, Step = 1,
                     Words = v => v == 0 ? T("all items", "todos los objetos") : v == 1 ? T("magic or better", "mágicos o mejores") : T("valuable only", "solo los valiosos"),
                 },
-                Sw(T("Target tone", "Tono del objetivo"), Settings.TargetTone),
+                Sw(T("Target tone", "Tono del objetivo"), Settings.TargetHum),
                 Sw(T("Menu sounds: a tick when the selection moves", "Sonidos de menú: un clic cuando la selección se mueve"), Settings.MenuSounds),
                 new MenuItem
                 {

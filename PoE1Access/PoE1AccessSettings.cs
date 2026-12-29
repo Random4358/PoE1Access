@@ -154,8 +154,9 @@ public class PoE1AccessSettings : ISettings
     // Two short blips when the game's target lands on a living enemy.
     public ToggleNode CrosshairBeep { get; set; } = new ToggleNode(true);
     // A steady hum on the game's target: from its side, higher as its life falls, a falling note
-    // when it dies; the blips then only for a target that matters.
-    public ToggleNode TargetTone { get; set; } = new ToggleNode(true);
+    // when it dies; the blips then only for a target that matters. Off (29 Dec 2026: annoying in
+    // play), so the target has Poe2Access's blips; under a new name, as "TargetTone" was saved on.
+    public ToggleNode TargetHum { get; set; } = new ToggleNode(false);
     // In windows and menus: a tick when the selection moves (nothing when it cannot).
     public ToggleNode MenuSounds { get; set; } = new ToggleNode(true);
     // Which sound the menu tick and the guide use (SoundChoices): the game's button click by

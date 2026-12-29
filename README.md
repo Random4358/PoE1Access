@@ -36,7 +36,7 @@ memory. The mod only reads: it never changes the game and never presses anything
   prompts.
 - **Sounds:** enemies (growl, buzz for magic and rare, ring for unique), NPCs and players,
   items on the ground with the game's own drop sound for each kind of item (played from your
-  installed game; the game's unique drop over uniques, a rarity tone over magic and rare), a steady hum on whatever the game is targeting (from its side, higher as its life falls, a falling note when it dies; blips only when the target lands on something that matters), a hollow call for monsters that raise the dead, with "reviving" said as they start, a melee reach ping, and a dodge
+  installed game; the game's unique drop over uniques, a rarity tone over magic and rare), two quick blips when the game targets an enemy (or, if you turn on Target tone, a steady hum on it), a hollow call for monsters that raise the dead, with "reviving" said as they start, a melee reach ping, and a dodge
   warning (a sharp click and two quick metal tings) from the side of a rare or unique
   monster starting an attack aimed at you, or of any monster close by if you choose. Things
   worth walking to sound from their side, faster as you get closer: chests (a wooden knock),

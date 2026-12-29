@@ -377,7 +377,7 @@ public partial class PoE1AccessCore
 
     // ---- Descriptions from the game's data ----
 
-    private Dictionary<string, string> _currencyDescriptions;
+    private volatile Dictionary<string, string> _currencyDescriptions;
 
     // ExileApi reads game text up to a fixed length, which cuts long gem descriptions short
     // ("...causes balls of molten magma"). The full text: the pointer in the record whose text
@@ -486,25 +486,68 @@ public partial class PoE1AccessCore
             return supportText.Length > 0 ? T($"Support gem. {supportText}", $"Gema de asistencia. {supportText}") : T("Support gem", "Gema de asistencia");
         }
 
+        // Currency, shards, splinters, map fragments, oils, scarabs: one table of the game has them all.
         string path = Try(() => item.Path, "") ?? "";
-        if (!path.StartsWith("Metadata/Items/Currency", StringComparison.OrdinalIgnoreCase)) return "";
-        if (_currencyDescriptions == null)
+        if (_currencyDescriptions == null && _warmupDone && Environment.TickCount64 - _currencyTriedMs > 3000) InBackground("currency texts", LoadCurrencyTexts);
+        return _currencyDescriptions != null && _currencyDescriptions.TryGetValue(path, out string desc) ? desc : "";
+    }
+
+    private long _currencyTriedMs = -60000;
+
+    /// <summary>What each item of the game's currency table does. Shards and 300 others have no
+    /// description there, only directions ("A stack of 20 shards becomes an Orb of Alteration"):
+    /// those, in the controller's wording (+0x85) when there is one, else the general one (+0x20).
+    /// Found 29 Dec 2026.</summary>
+    private void LoadCurrencyTexts()
+    {
+        // One reader at a time: the start-up's and an item's once read it at the same moment, and a
+        // start was seen where it stayed empty (29 Dec 2026).
+        lock (_currencyLock) if (_currencyDescriptions == null) ReadCurrencyTexts();
+    }
+
+    private readonly object _currencyLock = new object();
+
+    private void ReadCurrencyTexts()
+    {
+        _currencyTriedMs = Environment.TickCount64;
+        var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        int fromDirections = 0, rows = 0;
+        string failed = "";
+        try
         {
-            var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            try
+            var mem = Mem;
+            foreach (var c in GameController.Files.CurrencyItems.EntriesList)
             {
-                foreach (var c in GameController.Files.CurrencyItems.EntriesList)
+                rows++;
+                string meta = Try(() => c.Type?.Metadata, null);
+                if (string.IsNullOrEmpty(meta)) continue;
+                string d = CleanText(Try(() => c.Description, null) ?? "");
+                if (d.Length == 0)
                 {
-                    string meta = Try(() => c.Type?.Metadata, null);
-                    string d = Try(() => c.Description, null);
-                    if (!string.IsNullOrEmpty(meta) && !string.IsNullOrWhiteSpace(d)) map[meta] = d;
+                    string At(int offset) => Try(() => mem.Read<long>(c.Address + offset) is > 0x10000 and < 0x7FFF_FFFF_FFFF and var at ? mem.ReadStringU(at, 4000) : "", "");
+                    d = DirectionsText(At(0x85));
+                    if (d.Length == 0) d = DirectionsText(At(0x20));
+                    if (d.Length > 0) fromDirections++;
                 }
+                if (d.Length > 0) map[meta] = d;
             }
-            catch { }
-            if (map.Count == 0) return "";   // the files are not loaded yet: try again next time
-            _currencyDescriptions = map;
         }
-        return _currencyDescriptions.TryGetValue(path, out string desc) ? CleanText(desc) : "";
+        catch (Exception ex) { failed = ex.GetType().Name + ": " + ex.Message; }
+        if (map.Count == 0)   // the files are not loaded yet: try again later
+        {
+            PluginLog.Write($"Currency texts: none yet, {rows} rows. {failed}");
+            return;
+        }
+        _currencyDescriptions = map;
+        PluginLog.Write($"Currency texts: {map.Count}, {fromDirections} of them directions; Scroll Fragment: " + map.GetValueOrDefault("Metadata/Items/Currency/CurrencyIdentificationShard", "none"));
+    }
+
+    /// <summary>An item's directions as spoken, with the buttons by name; "" for what is not a text.</summary>
+    private static string DirectionsText(string raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw) || !raw.Contains(' ') || raw.Any(ch => ch < ' ' && ch != '\n' && ch != '\r' && ch != '\t')) return "";
+        string s = CleanText(System.Text.RegularExpressions.Regex.Replace(raw, "<<([A-Za-z0-9_]+)>>", m => PromptName(m.Groups[1].Value)));
+        return s.TrimEnd('.');
     }
 
     // ---- Selecting an item ----

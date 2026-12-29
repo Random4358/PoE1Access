@@ -58,6 +58,7 @@ public partial class PoE1AccessCore
             catch (Exception ex) { PluginLog.Write("Modifier names not loaded in the background: " + ex.Message); }
             // Too early for the game's file list: the first gem reached tries again.
             if (!LoadGemData()) _gemDataFailed = false;
+            Guard("currency texts", LoadCurrencyTexts);   // 2000 rows: not while an item is being read
             _warmupDone = true;
         });
     }

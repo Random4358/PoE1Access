@@ -14,9 +14,11 @@ namespace PoE1Access;
 // blips play only when the target lands on something that matters: a magic, rare or boss enemy,
 // a different kind of monster, or the first target after a pause. The mod still chooses nothing:
 // the game picks the target, the hum only follows it.
+// Off since 29 Dec 2026 (setting TargetHum): the hum was annoying, so the target has the blips
+// and its name each time again, until there is a better way.
 internal sealed partial class Navigator
 {
-    public bool TargetTone = true;
+    public bool TargetTone;
 
     private long _toneId = -1, _toneTouchedMs, _toneHeldMs;
     private Entity _toneEntity;
