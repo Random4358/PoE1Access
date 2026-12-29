@@ -96,7 +96,13 @@ public partial class PoE1AccessCore
             // The Path of Building build followed (BuildFollow.cs). An empty list is "all taken"
             // only when nothing of the build is left to take.
             var have = AllocatedPassives();
-            bool left = _build != null && BuildNodes().Any(n => !have.Contains(n));
+            var toTake = _build == null ? new List<ushort>() : BuildNodes().Where(n => !have.Contains(n)).ToList();
+            bool left = toTake.Count > 0;
+            if (left && toTake.All(IsAscendancyPassive))
+            {
+                Say(T($"Your build: what is left of {SpecName(FollowedSpec())} is in your ascendancy, {toTake.Count} passives, taken with points from the Labyrinth", $"Tu build: lo que queda de {SpecName(FollowedSpec())} está en tu ascendencia, {toTake.Count} pasivas, con puntos del Laberinto"), true);
+                return;
+            }
             Say(_build == null ? T("Your build: none loaded. Load one in the mod menu, under Build to follow.", "Tu build: ninguna cargada. Carga una en el menú del mod, en Build a seguir.")
                 : left ? T($"Your build: no way found from your passives to those of {SpecName(FollowedSpec())}", $"Tu build: no hay camino desde tus pasivas hasta las de {SpecName(FollowedSpec())}")
                 : T($"Your build: every passive of {SpecName(FollowedSpec())} is taken", $"Tu build: todas las pasivas de {SpecName(FollowedSpec())} están tomadas"), true);

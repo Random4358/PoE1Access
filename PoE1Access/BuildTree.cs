@@ -38,7 +38,9 @@ public partial class PoE1AccessCore
     {
         if (_build == null) return "";
         var plan = BuildNodes();
-        if (pid == ClassStartPassive()) return "";
+        if (IsAscendancyPassive(pid) && !allocated && BuildStepOf(pid) >= 0 && !HasAscendancy())
+            return T("in the build, cannot be reached until you have your ascendancy", "en la build, no se alcanza hasta que tengas tu ascendencia");
+        if (IsTreeStart(pid)) return "";
         if (!plan.Contains(pid))
         {
             // A node of a later tree of the build is still the build's.
@@ -103,6 +105,8 @@ public partial class PoE1AccessCore
         int outside = have.Count(h => h != start && !plan.Contains(h) && !_build.Specs.Any(s => s.Nodes.Contains(h)));
         string text = T($"Your build, {SpecName(FollowedSpec())}: {taken} of {plan.Count} taken", $"Tu build, {SpecName(FollowedSpec())}: {taken} de {plan.Count} tomadas");
         if (outside > 0) text += outside == 1 ? T(", 1 point outside the build", ", 1 punto fuera de la build") : T($", {outside} points outside the build", $", {outside} puntos fuera de la build");
-        return text;
+        // A tree chosen in the menu and done: the next one is followed, and said so.
+        if (_buildSpecChoice >= 0 && FollowedSpec() != _buildSpecChoice) text = T($"{SpecName(_buildSpecChoice)} is done", $"{SpecName(_buildSpecChoice)} está completo") + ". " + text;
+        return text + AscendancyWaitWords();
     }
 }

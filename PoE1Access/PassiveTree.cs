@@ -200,6 +200,7 @@ public partial class PoE1AccessCore
                 _passiveIdOfRow[p.Address] = (ushort)p.PassiveId;
                 _passiveNameOfRow[p.Address] = CleanText(p.Name ?? "");
                 _passiveIdTextOfRow[p.Address] = p.Id ?? "";
+                _passiveTextOfId[(ushort)p.PassiveId] = p.Id ?? "";
             }
         }
         catch { }

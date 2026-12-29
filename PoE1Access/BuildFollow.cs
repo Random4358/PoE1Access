@@ -146,16 +146,48 @@ public partial class PoE1AccessCore
 
     // ---- Which tree and skill set ----
 
+    private readonly Dictionary<ushort, string> _passiveTextOfId = new Dictionary<ushort, string>();   // PassiveId -> "AscendancySlayer6" (LearnPassiveRows)
+
+    // An ascendancy's centre and your class's start: in every tree of a build and never taken with a
+    // point. As passives still to take they kept a tree from ever being done, and the next from
+    // being followed: "no way found from your passives" at 13 of 13 (29 Dec 2026).
+    private bool IsTreeStart(ushort pid) => pid == ClassStartPassive() || IsAscendancyPassive(pid) && _passiveTextOfId[pid].Contains("Start", StringComparison.Ordinal);
+    private bool IsAscendancyPassive(ushort pid) { LearnPassiveRows(); return _passiveTextOfId.TryGetValue(pid, out string t) && t.Contains("Ascendancy", StringComparison.Ordinal); }
+
+    /// <summary>Whether the Labyrinth has given you ascendancy points yet; true when not known.</summary>
+    private bool HasAscendancy() => Try(() => GameController.IngameState.Data.ServerData.TotalAscendencyPoints, 1) > 0;
+
+    /// <summary>". Slayer passives: cannot be reached until you have your ascendancy" when the
+    /// followed tree has some of them and you have none; else "".</summary>
+    private string AscendancyWaitWords()
+    {
+        int i = FollowedSpec();
+        if (i < 0 || HasAscendancy() || !_build.Specs[i].Nodes.Any(IsAscendancyPassive)) return "";
+        string who = _build.AscendancyName.Length > 0 ? _build.AscendancyName : T("Ascendancy", "Ascendencia");
+        return T($". {who} passives: cannot be reached until you have your ascendancy", $". Pasivas de {who}: no se alcanzan hasta que tengas tu ascendencia");
+    }
+
+    /// <summary>Which tree is followed. By itself (choice -1) the first with something to take. One
+    /// chosen stays until it is done; then it goes on to the next that is larger, as a leveling
+    /// guide's next step is (its variants of one level are not).</summary>
+    internal static int SpecToFollow(IReadOnlyList<IReadOnlyCollection<ushort>> specs, int choice, ICollection<ushort> have, Func<ushort, bool> notCounted)
+    {
+        bool Done(int i) => specs[i].All(n => have.Contains(n) || notCounted(n));
+        if (choice >= specs.Count) choice = -1;
+        if (choice >= 0 && !Done(choice)) return choice;
+        for (int i = choice + 1; i < specs.Count; i++)
+            if (!Done(i)) { if (choice < 0 || specs[i].Count > specs[choice].Count) return i; return choice; }
+        return choice >= 0 ? choice : specs.Count - 1;
+    }
+
     /// <summary>The tree followed: the one chosen, or the first with passives not taken yet.</summary>
     private int FollowedSpec()
     {
         if (_build == null || _build.Specs.Count == 0) return -1;
-        if (_buildSpecChoice >= 0) return _buildSpecChoice;
         var have = AllocatedPassives();
-        if (have.Count == 0) return 0;
-        for (int i = 0; i < _build.Specs.Count; i++)
-            if (_build.Specs[i].Nodes.Any(n => !have.Contains(n))) return i;
-        return _build.Specs.Count - 1;
+        if (have.Count == 0) return Math.Max(0, _buildSpecChoice);
+        // The ascendancy's passives wait for the Labyrinth, and are in the later trees too.
+        return SpecToFollow(_build.Specs.Select(s => (IReadOnlyCollection<ushort>)s.Nodes.ToList()).ToList(), _buildSpecChoice, have, n => IsTreeStart(n) || IsAscendancyPassive(n));
     }
 
     private string SpecName(int i) =>
@@ -167,7 +199,7 @@ public partial class PoE1AccessCore
     private HashSet<ushort> BuildNodes()
     {
         int i = FollowedSpec();
-        return i < 0 ? new HashSet<ushort>() : new HashSet<ushort>(_build.Specs[i].Nodes);
+        return i < 0 ? new HashSet<ushort>() : new HashSet<ushort>(_build.Specs[i].Nodes.Where(n => !IsTreeStart(n)));
     }
 
     private void CycleBuildSpec()

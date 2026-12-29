@@ -276,10 +276,10 @@ public partial class PoE1AccessCore
             Title = T("This league: the Covens", "Esta liga: los Aquelarres"),
             Pages = new[]
             {
-                T("Coven's Cauldrons appear in areas, guarded by a coven of witches. Beat the coven, then choose a Fate at the cauldron: each card makes the area's monsters stronger in one way and gives a reward.",
-                  "Los Calderos del aquelarre aparecen en las áreas, custodiados por un aquelarre de brujas. Vence al aquelarre y luego elige un Destino en el caldero: cada carta hace a los monstruos del área más fuertes de una forma y da una recompensa."),
-                T("With the mod: cauldrons bubble from their side and say whether they are guarded or ready. The Fate window reads each card, its tier and its reward as you move.",
-                  "Con el mod: los calderos burbujean desde su lado y dicen si están custodiados o listos. La ventana de Destinos lee cada carta, su nivel y su recompensa al moverte."),
+                T("Coven's Cauldrons appear in areas, guarded by a coven of witches. Beat the coven, then choose a Fate at the cauldron to collect it. At the area's boss, the boss cauldron invokes the Fates you collected: each gives the boss a dangerous attack and adds a reward.",
+                  "Los Calderos del aquelarre aparecen en las áreas, custodiados por un aquelarre de brujas. Vence al aquelarre y luego elige un Destino en el caldero para reunirlo. Ante el jefe del área, el caldero del jefe invoca los Destinos reunidos: cada uno da al jefe un ataque peligroso y añade una recompensa."),
+                T("With the mod: cauldrons bubble from their side and say whether they are guarded or ready. The Fate window reads each card, its tier, its reward and its attack as you move, and says which you have collected already.",
+                  "Con el mod: los calderos burbujean desde su lado y dicen si están custodiados o listos. La ventana de Destinos lee cada carta, su nivel, su recompensa y su ataque al moverte, y dice cuáles ya has reunido."),
             },
         },
     };

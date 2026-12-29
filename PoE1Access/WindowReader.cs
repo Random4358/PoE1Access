@@ -36,7 +36,7 @@ public partial class PoE1AccessCore
         (new("Reflection"), null), (new("Forge of the Titans"), null), (new("Necropolis Locker"), null),
         (new("Disenchanting"), new[] { "KalguurDisenchantingWindowInfoHover" }), (new("Mapping"), new[] { "KalguurMappingInfoHover" }),
         (new("Currency Exchange"), null), (new("Cadiro's Offer"), null), (new("Afarud Shrine"), null),
-        (new("Allflame Crafting"), new[] { "DeepwaterCraftingUIInfo" }), (new("Wickerman"), new[] { "VisceraEffigyWindowInfo" }),
+        (new("Allflame Crafting"), new[] { "DeepwaterCraftingUIInfo" }), (new("Wickerman"), new[] { "VisceraEffigyWindowInfo" }), (new("Grim Fates", "AuguryPinnacleCardCollectionWindowTitle"), new[] { "AuguryPinnacleCardCollectionWindowInfo" }),
         (new("Allflame Capsule", "DeepwaterRequestExtractionWorldDescription"), new[] { "DeepwaterExtractionWindowInfo" }),
         (new("Instance Manager"), null), (new("Set Item Price"), null), (new("Reward Received"), null), (new("Workers"), null),
         (new("Stash Options"), null), (new("Crucible Forge"), null), (new("Crucible Passive Skill Tree"), null),
@@ -130,6 +130,7 @@ public partial class PoE1AccessCore
         s.Own = titled.Any(t => OwnWindows.Any(o => IsGameWord(t, o)));
         foreach (var l in w.Lines) s.Said.Add(DigitsHidden(l.Text));
         if (SalePart(w) != null) s.Own = true;   // Selling.cs
+        if (IsFateWindow(w)) s.Own = true;       // FateCards.cs
         if (SplitNumbers(w) is string split) { s.Lines["split"] = (split, now, split, 0); PluginLog.Write("Split box: " + split); Say(T($"Splitting the stack: {split}", $"Dividiendo el montón: {split}"), false); return; }
         if (s.Own) return;
 
@@ -151,6 +152,7 @@ public partial class PoE1AccessCore
         var parts = new List<string>();
         // Announced already by its title field ("Trade Market open").
         if (title.Length > 0 && !titled.Any(t => t.Equals(title, StringComparison.OrdinalIgnoreCase))) parts.Add(title);
+        if (WickermanWords(w.E) is { Length: > 0 } worn) parts.Add(worn);   // FateCards.cs
         parts.AddRange(Sentences(w).Where(t => t != title).Take(3));
         foreach (var l in StateLines(w))
         {
@@ -228,6 +230,7 @@ public partial class PoE1AccessCore
     private string SlotText(Element e)
     {
         if (!_windowsOpen || e == null) return "";
+        if (Try(() => WickermanPart(e), null) is string part) return part;
         var mem = Mem;
         var stack = new Stack<(Element E, int D)>();
         stack.Push((e, 0));

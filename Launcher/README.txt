@@ -33,10 +33,12 @@ nearest shrine you can still take (a shimmer), and the nearest waypoint (a droni
 Coven's Cauldron whose Fate you have not chosen and the boss cauldron bubble. The scanner's
 Objects list has the cauldrons ("Coven's Cauldron, guarded by the coven" until you beat the
 coven, then "choose a Fate", then "Fate chosen"), the boss cauldron and the Wickerman in town.
-The Fate window at a cauldron is read: its title and count, then each card as you move to it,
-with its tier, what it does to the boss and its reward ("Wildfire, tier 1. Creates walls of
-blackfire. Reward: Empowered Monster will drop additional Rare Melee Weapons, 1 of 3"). Hold L3
-to hear the selected card again.
+The Fate window at a cauldron is read: its title, how many Fates you have collected and which,
+then each card as you move to it, with its tier, what it does to the boss and its reward
+("Wildfire, tier 1. Creates walls of blackfire. Reward: Empowered Monster will drop additional
+Rare Melee Weapons, 1 of 3"), and its attack in full when you stay on it. A card of the lower row,
+those you have already, begins with "Collected". The auto-hold toggle says on or off. Hold L3 to
+hear the selected card again. The Wickerman's window says what each of its parts wears.
 While you stand in harmful ground (burning, chilled, shocked, tarred, desecrated or caustic
 ground, a vortex, spores, a monster's degeneration aura) two harsh low stabs repeat, and its name
 is said the first time (HarmfulGroundSound). Your harmful states are said as they begin and end
@@ -352,6 +354,8 @@ to follow (Path of Building)" and choose "Load a build from the clipboard". Afte
   first of the build's trees that takes it), "next in the build", "outside the build" for one
   you took that the build does not, and each node ends with the build's next node and the way to
   it ("Next in the build: Life: down left").
+  When every passive of a tree is taken, the build's next larger tree is followed. The passives of
+  your ascendancy are said to be out of reach until you have it.
 - The D-pad's lists have three more: "Your build" (the build's passives you have not taken,
   fewest points first, opening with how far along you are: "16 of 60 taken, 3 points outside
   the build"), "Taken in the build" and "Taken outside the build".
