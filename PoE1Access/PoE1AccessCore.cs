@@ -269,6 +269,7 @@ public partial class PoE1AccessCore : BaseSettingsPlugin<PoE1AccessSettings>
             _nav = new Navigator(GameController, _audio, t => Say(t, true), t => Say(t, false),
                 () => Settings.RadarVolume.Value / 100f, () => Settings.GuideVolume.Value / 100f);
             _nav.News = SayNews;
+            VitalFirstOnce();
 
             Say(T($"Path of Exile access plugin loaded. Using {_speech.Name}.", $"Complemento de accesibilidad de Path of Exile cargado. Usando {_speech.Name}.") +
                 (_audio.Available ? "" : T(" Sounds are not available.", " Los sonidos no están disponibles.")), true);
@@ -3333,8 +3334,10 @@ public partial class PoE1AccessCore : BaseSettingsPlugin<PoE1AccessSettings>
         // the player just asked for (SpeechPriority.cs).
         // A word that leads over spikes waits for nothing, and is not cut off by other news.
         bool spikes = _nav != null && _nav.SpikeWord;
-        if (interrupt && !_fromInput && !spikes && _clock.ElapsedMilliseconds < _holdUntilMs) interrupt = false;
-        if (spikes) _holdUntilMs = _clock.ElapsedMilliseconds + 1000;
+        // A vital line (your life, an ailment, a boss's life) is heard out even then.
+        long at = _clock.ElapsedMilliseconds;
+        if (interrupt && !spikes && at < (_fromInput ? _vitalUntilMs : _holdUntilMs)) interrupt = false;
+        if (spikes) _spikeWordUntilMs = _holdUntilMs = at + 1000;
         _lastSpoken = text;
         PluginLog.Write("Said: " + text.Replace("\r", " ").Replace("\n", " | "));
         _speech.Speak(text, interrupt);

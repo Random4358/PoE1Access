@@ -101,11 +101,12 @@ public class PoE1AccessSettings : ISettings
     public RangeNode<int> LootFilter { get; set; } = new RangeNode<int>(0, 0, 3);
 
     // Speech priority (SpeechPriority.cs): 0 waits, 1 cuts in when urgent, 2 cuts in, 3 cuts in
-    // and cannot be cut off for 1.5 s. Defaults as in Poe2Access.
+    // and cannot be cut off for 1.5 s. Defaults as in Poe2Access, but that your life, mana and
+    // shield and a boss's life come first, as ailments do.
     public RangeNode<int> SpeechStatusBegins { get; set; } = new RangeNode<int>(3, 0, 3);
     public RangeNode<int> SpeechStatusEnds { get; set; } = new RangeNode<int>(2, 0, 3);
-    public RangeNode<int> SpeechLifeAndMana { get; set; } = new RangeNode<int>(1, 0, 3);
-    public RangeNode<int> SpeechBossLife { get; set; } = new RangeNode<int>(1, 0, 3);
+    public RangeNode<int> SpeechLifeAndMana { get; set; } = new RangeNode<int>(3, 0, 3);
+    public RangeNode<int> SpeechBossLife { get; set; } = new RangeNode<int>(3, 0, 3);
     public RangeNode<int> SpeechEnemyNames { get; set; } = new RangeNode<int>(1, 0, 3);
     public RangeNode<int> SpeechQuest { get; set; } = new RangeNode<int>(0, 0, 3);
     public RangeNode<int> SpeechPlaces { get; set; } = new RangeNode<int>(0, 0, 3);

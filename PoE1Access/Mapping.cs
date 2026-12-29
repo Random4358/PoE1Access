@@ -121,7 +121,7 @@ internal sealed partial class Navigator
         _guidePath = null;
         _guidePathMs = 0;
         ResetPrompts();
-        _say(T($"Next: {_guideName}, {RouteText(p, _guideLastPos)}", $"Siguiente: {_guideName}, {RouteText(p, _guideLastPos)}"));
+        SayName(T($"Next: {_guideName}, {RouteText(p, _guideLastPos)}", $"Siguiente: {_guideName}, {RouteText(p, _guideLastPos)}"));
         return true;
     }
 

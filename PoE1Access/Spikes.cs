@@ -631,7 +631,8 @@ internal sealed partial class Navigator
     public bool SpikeWord { get; private set; }
 
     private long _turnSaidMs;
-    private void SayTurn(string text) { if (_run != null) { _turnSaidMs = _wayMs = _spikeTickMs; SaySpikes(text); } else _say(text); }
+    private void SayTurn(string text) { if (_run != null) { _turnSaidMs = _wayMs = _spikeTickMs; SaySpikes(text); } else if (_turnWaits) _sayQueued(text); else _say(text); }
+    private bool _turnWaits;      // a place's name may still be being said (Navigation.cs)
 
     private const float FoesNearCells = 45f, FoesCloseCells = 20f;
     private const int FoesWaitMs = 12000, FoesLetMs = 20000, FoesGoneMs = 4000;    // an archer steps out of sight and back

@@ -13,12 +13,33 @@ public enum News { StatusBegins, StatusEnds, LifeAndMana, BossLife, EnemyNames, 
 //     or defeated, the enemy you aim at, a rare or unique coming into view), else waits.
 //   2 cuts in: stops what is being said.
 //   3 cuts in and cannot be cut off: other speech queues behind it while it is said. What you ask for
-//     yourself with the controller still cuts in.
+//     yourself with the controller still cuts in, but not into the vital ones.
+// The vital ones, at 3, come before everything: ailments, your life, mana and shield, a boss's life.
+// They cut into other lines that cannot be cut off, wait only for each other and for the word that
+// leads you over spikes, and what you ask for waits the moment they take.
 // "Speech priority" in the mod menu sets each one.
 public partial class PoE1AccessCore
 {
     private long _holdUntilMs;
     private bool _fromInput;
+    private long _vitalUntilMs;    // a vital line is being said until about then
+
+    private static bool Vital(News kind) => kind is News.StatusBegins or News.LifeAndMana or News.BossLife;
+
+    // Your life and a boss's were at 1, "cuts in when urgent", until 29 Dec 2026. A settings file from
+    // before still holds that: moved once, and what is chosen in the menu afterwards stands.
+    private void VitalFirstOnce()
+    {
+        const string done = "defaults:vital first";
+        if (SeenHas(done)) return;
+        bool moved = false;
+        foreach (var node in new[] { Settings.SpeechLifeAndMana, Settings.SpeechBossLife })
+            if (node.Value == 1) { node.Value = 3; moved = true; }
+        SeenAdd(done);
+        if (!moved) return;
+        PluginLog.Write("Speech priority: life, mana, shield and a boss's life now come first");
+        try { _SaveSettings(); } catch (Exception ex) { PluginLog.Write("Settings not saved: " + ex.Message); }
+    }
 
     private RangeNode<int> NewsLevel(News kind) => kind switch
     {
@@ -54,9 +75,14 @@ public partial class PoE1AccessCore
         if (kind == News.StatusEnds && _nav != null && _nav.InDanger) level = 0;   // Fight.cs
         bool interrupt = level >= 2 || (level == 1 && urgent);
         long now = _clock.ElapsedMilliseconds;
+        bool vital = level == 3 && Vital(kind);
+        if (vital && now >= _vitalUntilMs && !(_nav != null && now < _spikeWordUntilMs)) _holdUntilMs = 0;
         if (now < _holdUntilMs) interrupt = false;   // a line that cannot be cut off is being said
         Say(text, interrupt);
         // Behind a line already held, its own time comes after that one.
         if (level == 3) _holdUntilMs = Math.Min(now + 6000, (interrupt ? now : Math.Max(now, _holdUntilMs)) + HoldMs(text));
+        if (vital) _vitalUntilMs = Math.Min(now + 4000, (interrupt ? now : Math.Max(now, _vitalUntilMs)) + Math.Clamp(text.Length * 45L, 600L, 2000L));
     }
+
+    private long _spikeWordUntilMs;
 }

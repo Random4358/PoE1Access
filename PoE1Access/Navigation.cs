@@ -2151,7 +2151,7 @@ internal sealed partial class Navigator
         // "1 of 3": so it is known there are more (an exit found earlier is often not the nearest).
         if (list.Count > 1) text += ", " + T($"{_scanIndex + 1} of {list.Count}", $"{_scanIndex + 1} de {list.Count}");
         if (catChanged) text = T($"{CatName(Order[_catIndex])}. {text}", $"{CatName(Order[_catIndex])}. {text}");
-        _say(text);
+        SayName(text);
         // Guide without confirming (as in Poe2Access, asked for 1 Dec 2026): the beacon starts on
         // whatever the scanner names, with nothing more said; the next flick moves it.
         if (GuideWithoutConfirming) StartGuide(itemName, true);
@@ -2165,7 +2165,7 @@ internal sealed partial class Navigator
         if (_scanChoice == null) return false;
         Vector2 p = PlayerGrid();
         if (!StillThere(_scanChoice)) { _say(T($"{NameOf(_scanChoice, itemName)} is gone", $"{NameOf(_scanChoice, itemName)} ya no está")); _scanChoice = null; return true; }
-        _say(Describe(_scanChoice, itemName) + QuestNote(_scanChoice) + ", " + RouteText(p, PosOf(_scanChoice)));
+        SayName(Describe(_scanChoice, itemName) + QuestNote(_scanChoice) + ", " + RouteText(p, PosOf(_scanChoice)));
         return true;
     }
 
@@ -2350,8 +2350,31 @@ internal sealed partial class Navigator
         return legs != null && legs.Count > 0 ? legs[0] : null;
     }
 
+    // ---- The name first ----
+    // A place's name and its way are heard out before the turns to it: with the guide starting as you
+    // move through the scanner, "Now up, 9" came 4 ms after "Boulder, 22 steps..." and cut it off
+    // (29 Dec 2026). A turn due meanwhile is not kept: it is worked out from where you are then.
+    private string _nameSaid;                  // said since the last look, its time not begun yet
+    private long _nameFromMs, _nameHoldMs;
+
+    private void SayName(string text) { _nameSaid = text; _say(text); }
+
+    /// <summary>About how long a line takes to say, for a brisk voice; a slower one is not cut off either (SayTurn).</summary>
+    internal static long NameMs(string text) => Math.Clamp((text ?? "").Length * 40L, 800L, 3000L);
+
+    private bool NameBeingSaid(long now)
+    {
+        if (_nameSaid != null) { _nameFromMs = now; _nameHoldMs = NameMs(_nameSaid); _nameSaid = null; }
+        return now >= _nameFromMs && now - _nameFromMs < _nameHoldMs;
+    }
+
+    // A slow voice may still be at the name: the first turn after it waits its turn.
+    private bool NameMayGoOn(long now) => now >= _nameFromMs && now - _nameFromMs < _nameHoldMs * 5 / 2;
+
     private void RoutePrompt(long now, Vector2 p, int nearest)
     {
+        bool naming = NameBeingSaid(now) && _run == null;     // among spikes the way out comes first
+        _turnWaits = _run == null && NameMayGoOn(now);
         // Among spikes the times are the spikes' own (Spikes.cs), as they were tried out there.
         bool open = _run == null && !BySpikes(p, 70f);
         if (open) MeasureHeed(now);
@@ -2372,7 +2395,7 @@ internal sealed partial class Navigator
         // Nearer, or turned round and a step on the way back: counted from here.
         // Stepping back and aside in a fight is not leaving the route, nor keeping off spikes.
         if (InDanger || BySpikes(p, 70f) || left < _leastLeft || left < _mostLeft - CellsPerStep) _leastLeft = _mostLeft = left;
-        else if (left > _leastLeft + WrongWayCells && now - _lastPromptMs > (open ? Math.Max(2000, _heedMs + 1000) : 2000))
+        else if (!naming && left > _leastLeft + WrongWayCells && now - _lastPromptMs > (open ? Math.Max(2000, _heedMs + 1000) : 2000))
         {
             _leastLeft = _mostLeft = left;   // again only after five steps more
             if (_guideCat != Cat.Enemies && _guideCat != Cat.Players)
@@ -2401,6 +2424,7 @@ internal sealed partial class Navigator
                 _lastPromptWay = leg.Way;
             }
         }
+        if (naming) return;
         // The way is now another than the one last told (the turn was passed unannounced, or the
         // route worked out anew): said once it is clearly another and worth three steps.
         if (!_legPrompted && _lastPromptWay != Vector2.Zero && leg.Dir != _lastPromptDir && Vector2.Dot(leg.Way, _lastPromptWay) < SameWay &&
@@ -2494,7 +2518,7 @@ internal sealed partial class Navigator
         ResetPrompts();
         if (silent) return;
         Vector2 p = PlayerGrid();
-        _say(T($"Guiding to {_guideName}, {RouteText(p, _guideLastPos)}", $"Guiando a {_guideName}, {RouteText(p, _guideLastPos)}"));
+        SayName(T($"Guiding to {_guideName}, {RouteText(p, _guideLastPos)}", $"Guiando a {_guideName}, {RouteText(p, _guideLastPos)}"));
     }
 
     private Vector2 _routeTo;

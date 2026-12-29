@@ -64,7 +64,7 @@ internal sealed partial class Navigator
         {
             _visceraDueMs = 0;
             PluginLog.Write("No Viscera from a boss with Fates");
-            Tell(PoE1Access.News.BossLife, T("No Viscera dropped", "No ha caído ninguna víscera"), false, false);
+            Tell(PoE1Access.News.Places, T("No Viscera dropped", "No ha caído ninguna víscera"), false, false);
         }
     }
 }
