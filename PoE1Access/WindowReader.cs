@@ -131,7 +131,7 @@ public partial class PoE1AccessCore
         foreach (var l in w.Lines) s.Said.Add(DigitsHidden(l.Text));
         if (SalePart(w) != null) s.Own = true;   // Selling.cs
         if (IsFateWindow(w)) s.Own = true;       // FateCards.cs
-        if (IsChallengeWindow(w)) s.Own = true;  // Challenges.cs
+        if (IsChallengeWindow(w) || IsSocialWindow(w)) s.Own = true;  // Challenges.cs, Social.cs
         if (SplitNumbers(w) is string split) { s.Lines["split"] = (split, now, split, 0); PluginLog.Write("Split box: " + split); Say(T($"Splitting the stack: {split}", $"Dividiendo el montón: {split}"), false); return; }
         if (s.Own) return;
 

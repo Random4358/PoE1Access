@@ -265,6 +265,8 @@ with the switches that open some of them. A hidden door is not listed until it o
 says so ("A hidden door opened, up left").
 The Challenges window (game menu, challenges/achievements): each row's name, progress and what
 to do; expand it (A) for its parts, those left first. Opening a tab says how many are complete.
+The Social window (game menu, social screen): each tab says its groups ("0 Online") and which
+buttons open its text boxes, which the game shows only as pictures.
 At the boss cauldron the mod says which Fates are selected ("Crowkeeper", "Selected" or "Not
 selected") as you change them, and "Fates not invoked" when you close it without confirming.
 The guide tells each turn as far ahead as you need to hear it and turn, learned as you play.
