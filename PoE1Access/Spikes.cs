@@ -212,7 +212,11 @@ internal sealed partial class Navigator
                     }
                     else foreach (Spike o in row.All) if (o != s && o.RiseMs > 0) o.RiseMs += off;
                 }
-                else row.Misses = 0;
+                else
+                {
+                    row.Misses = 0;
+                    if (now - s.RiseMs < row.PeriodMs * 3 / 2) row.PeriodMs += off / 8;     // measured ever better
+                }
                 row.InStep = row.PeriodMs > 0;
             }
             s.RiseMs = now;
