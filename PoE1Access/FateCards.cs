@@ -37,6 +37,10 @@ public partial class PoE1AccessCore
     private static readonly GameWord FatesTitle = new("Fates", "AuguryWindowSelectCard");
     private static readonly GameWord InvokeFatesTitle = new("Invoke Fates", "AuguryWindowPlayCards");
     private const int FateCollectedRow = 7;
+    private const int FateInvokeRow = 6;              // at the boss cauldron: those you have selected
+    private List<string> _fateChosen = new List<string>();
+    private string _fateSelectedName = "";
+    private long _fateClosedMs;                       // closed with Fates selected: were they invoked?
 
     private long _fateDetailAtMs;
     private string _fateDetail = "", _fateBytes = "";
@@ -51,6 +55,10 @@ public partial class PoE1AccessCore
         if (_fateWindow != null && !Try(() => UiText.Visible(mem, _fateWindow), false))
         {
             _fateWindow = null;
+            // Closed with Fates selected and not confirmed, nothing is invoked: looked at in a moment.
+            _fateClosedMs = _fateChosen.Count > 0 ? now : 0;
+            _fateChosen.Clear();
+            _fateSelectedName = "";
             _fateSelected = -1;
             _fateCount = _fateDetail = _fateBytes = "";
             _fateHold = -1;
@@ -60,11 +68,17 @@ public partial class PoE1AccessCore
         }
         if (_fateWindow == null)
         {
+            if (_fateClosedMs > 0 && now - _fateClosedMs > 3000)
+            {
+                _fateClosedMs = 0;
+                if (_nav != null && _nav.BossCauldronWaits(40f)) Say(T("Fates not invoked. Select them again, then confirm", "Destinos no invocados. Selecciónalos de nuevo y confirma"), false);
+            }
             if (now < _nextFateSearchMs) return;
             _nextFateSearchMs = now + 800;
             if (_nav == null || !_nav.NearCovenCauldron(30f)) return;
             _fateWindow = FindFateWindow(mem, null);
             if (_fateWindow == null) return;
+            _fateClosedMs = 0;
             PluginLog.Write("Fate window found");
         }
 
@@ -77,6 +91,7 @@ public partial class PoE1AccessCore
         var wk = Kids(win);
         string title = wk.Count > 3 ? UiText.Text(mem, wk[3]) : "";
         bool choosing = !IsGameWord(title, InvokeFatesTitle);
+        _fateInvoking = !choosing;
         string count = "";
         if (wk.Count > 5) { var ck = Kids(wk[5]); if (ck.Count > 0) count = FateCountWords(UiText.Text(mem, ck[0]), choosing); }
         LogFateCards(mem, cards, title);
@@ -84,6 +99,9 @@ public partial class PoE1AccessCore
         int sel = -1;
         for (int i = 0; i < cards.Count; i++)
             if (Try(() => mem.Read<byte>(cards[i].E.Address + FateSelectedOffset), (byte)0) == 1) { sel = i; break; }
+
+        // At the boss cauldron: those selected, by name, as they change ("Crowkeeper selected").
+        var chosen = choosing ? new List<string>() : Enumerable.Range(0, cards.Count).Where(i => cards[i].Row == FateInvokeRow).Select(i => FateName(_fateTexts[i])).ToList();
 
         int hold = -1;
         if (wk.Count > 11 && Try(() => UiText.VisibleLocal(mem, wk[11]), false)) hold = Try(() => (int)mem.Read<byte>(wk[11].Address + UiText.CheckboxStateOffset), -1);
@@ -98,6 +116,9 @@ public partial class PoE1AccessCore
             if (offered > 0 && choosing) parts.Add(offered == 1 ? T("1 to choose from", "1 para elegir") : T($"{offered} to choose from", $"{offered} para elegir"));
             var own = Enumerable.Range(0, cards.Count).Where(i => cards[i].Row == FateCollectedRow).Select(i => FateName(_fateTexts[i])).ToList();
             if (own.Count > 0) parts.Add(T($"Collected: {string.Join(", ", own)}", $"Reunidos: {string.Join(", ", own)}"));
+            if (chosen.Count > 0) parts.Add(FateChosenWords(chosen));
+            else if (!choosing) parts.Add(T("None selected", "Ninguno seleccionado"));
+            _fateChosen = chosen;
             if (hold == 0) parts.Add(T("Auto-hold off", "Retención automática desactivada"));
             Say(JoinSpeech(parts), true);
             if (sel >= 0) SayFate(sel, cards, now, false);
@@ -105,6 +126,15 @@ public partial class PoE1AccessCore
             string key = choosing ? "AuguryChooseCardsInfoHover" : "AuguryPlayCardsInfoHover";
             if (_windowHelp != null && _windowHelp.TryGetValue(key, out string help) && _windowHelpGiven.Add(key)) Say(help, false);
             return;
+        }
+        if (!chosen.SequenceEqual(_fateChosen))
+        {
+            var off = _fateChosen.Except(chosen).ToList();
+            _fateChosen = chosen;
+            Say((off.Count > 0 ? T($"{string.Join(", ", off)} taken off", $"{string.Join(", ", off)} quitado") + ". " : "") +
+                (chosen.Count > 0 ? FateChosenWords(chosen) : T("None selected", "Ninguno seleccionado")), true);
+            // The cards have moved up or down: the one you are on is not said again.
+            if (sel >= 0 && FateName(_fateTexts[sel]) == _fateSelectedName) _fateSelected = sel;
         }
         if (sel >= 0 && sel != _fateSelected) SayFate(sel, cards, now, true);
         if (count != _fateCount)
@@ -139,12 +169,20 @@ public partial class PoE1AccessCore
     private void SayFate(int i, List<(Element E, int Row)> cards, long now, bool cut)
     {
         _fateSelected = i;
+        _fateSelectedName = FateName(_fateTexts[i]);
         _fateDetail = "";
         _fateDetailAtMs = now + 400;
         int row = cards[i].Row, of = cards.Count(c => c.Row == row), place = cards.Take(i + 1).Count(c => c.Row == row);
         string text = _fateTexts[i] + ", " + T($"{place} of {of}", $"{place} de {of}");
-        Say(row == FateCollectedRow ? T($"Collected: {text}", $"Reunidos: {text}") : text, cut);
+        // At the boss cauldron each is selected or not; elsewhere your own are told from those offered.
+        bool invoking = _fateInvoking;
+        if (invoking) Say((row == FateInvokeRow || _fateChosen.Contains(_fateSelectedName) ? T("Selected", "Seleccionado") : T("Not selected", "No seleccionado")) + ": " + text, cut);
+        else Say(row == FateCollectedRow ? T($"Collected: {text}", $"Reunidos: {text}") : text, cut);
     }
+
+    private bool _fateInvoking;
+
+    private static string FateChosenWords(List<string> chosen) => T($"Selected: {string.Join(", ", chosen)}", $"Seleccionados: {string.Join(", ", chosen)}");
 
     // The card's tooltip without its name and reward, which the card has said already.
     private string FateDetail(IMemory mem, Element card, string said)

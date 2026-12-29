@@ -378,7 +378,9 @@ internal sealed partial class Navigator
         {
             float v = moved * 1000f / dt;
             _speed = _speed * 0.8f + Math.Min(120f, v) * 0.2f;
+            _velocity = _velocity * 0.4f + (p - _speedLastPos) * (1000f / dt) * 0.6f;
         }
+        else _velocity = Vector2.Zero;   // standing, or moved by the game
         _speedLastPos = p;
         _speedLastMs = now;
     }
@@ -1954,6 +1956,20 @@ internal sealed partial class Navigator
         Try(() => (int)(e.GetComponent<StateMachine>()?.States?.FirstOrDefault(s => s.Name == name)?.Value ?? -1), -1);
 
     // "Coven's Cauldron, guarded by the coven", "Coven's Cauldron, Fate chosen".
+    /// <summary>A boss cauldron within `cells` can still be used, and its boss is still held.</summary>
+    public bool BossCauldronWaits(float cells)
+    {
+        Vector2 p = PlayerGrid();
+        bool cauldron = false, held = false;
+        foreach (Entity e in Entities())
+        {
+            if (Try(() => (e.GridPosNum - p).Length(), 1e9f) > cells + 60f) continue;
+            if (CovenObject(e) == CovenKind.BossCauldron && Try(() => e.IsTargetable, false)) cauldron = true;
+            else if (Try(() => e.Type, EntityType.Error) == EntityType.Monster && Try(() => e.GetComponent<Buffs>()?.BuffsList?.Any(b => b.Name == "augury_boss_frozen") ?? false, false)) held = true;
+        }
+        return cauldron && held;
+    }
+
     private static string CovenState(Entity e, CovenKind kind)
     {
         if (kind != CovenKind.Cauldron) return "";
@@ -2181,6 +2197,7 @@ internal sealed partial class Navigator
         _legPrompted = false;
         _saidAheadEnd = new Vector2(-9999, -9999);
         _lastPromptDir = "";
+        _heedFromMs = 0;
         _lastPromptWay = Vector2.Zero;
         _leastLeft = float.MaxValue;
         _mostLeft = 0;
@@ -2270,8 +2287,64 @@ internal sealed partial class Navigator
     private float _guideGap;
     private const float ArriveCells = 13f;
 
+    // ---- Heard in time (29 Dec 2026: "it sometimes tells you to go back because you went too fast") ----
+    // A direction is said, heard and answered in about a second, in which you walk ten steps. Turns
+    // were told half a second ahead, and one passed was told from where you had been: each came too
+    // late, and the next called you back. So a turn is told that second ahead, and what is told late
+    // is worked out from where you will be when you have heard it.
+    private float _heedMs = 900f;              // from a direction said to your stick turning, as you play
+    private long _heedFromMs;
+    private Vector2 _heedWay, _velocity;
+
+    private void Told(long now, string dir, Vector2 way)
+    {
+        // Measured only where the direction asks for another way than you are pushing.
+        bool turn = LeftStick.Length() > 0.5f && Vector2.Dot(Vector2.Normalize(LeftStick), way) < 0.5f;
+        _heedFromMs = turn ? now : 0;
+        _heedWay = way;
+        _lastPromptDir = dir;
+        _lastPromptWay = way;
+        _lastPromptMs = now;
+    }
+
+    private void MeasureHeed(long now)
+    {
+        if (_heedFromMs == 0) return;
+        long took = now - _heedFromMs;
+        if (took > 2500) { _heedFromMs = 0; return; }
+        if (LeftStick.Length() < 0.5f || Vector2.Dot(Vector2.Normalize(LeftStick), _heedWay) < 0.85f) return;
+        _heedFromMs = 0;
+        if (took > 250) _heedMs = Math.Clamp(_heedMs * 0.8f + took * 0.2f, 600f, 1400f);
+    }
+
+    /// <summary>Where you will be when you have heard what is said now, going on as you do.</summary>
+    private Vector2 HeardAt(Vector2 p)
+    {
+        float far = Math.Min(60f, _velocity.Length() * _heedMs / 1000f);
+        if (far < 3f) return p;
+        Vector2 step = Vector2.Normalize(_velocity), at = p;
+        for (float d = 1f; d <= far; d += 1f)
+        {
+            Vector2 q = p + step * d;
+            if (!Passable((int)q.X, (int)q.Y)) break;
+            at = q;
+        }
+        return at;
+    }
+
+    /// <summary>The way on from there: its first stretch, or null when none is found.</summary>
+    private Leg WayFrom(Vector2 at)
+    {
+        var path = FindPath(at, _guideLastPos);
+        var legs = path == null ? null : BuildLegs(path);
+        return legs != null && legs.Count > 0 ? legs[0] : null;
+    }
+
     private void RoutePrompt(long now, Vector2 p, int nearest)
     {
+        // Among spikes the times are the spikes' own (Spikes.cs), as they were tried out there.
+        bool open = _run == null && !BySpikes(p, 70f);
+        if (open) MeasureHeed(now);
         if (_guideLegs == null || _guideLegs.Count == 0) return;
 
         // The leg you are on: the first whose end lies ahead of your place on the route.
@@ -2289,18 +2362,17 @@ internal sealed partial class Navigator
         // Nearer, or turned round and a step on the way back: counted from here.
         // Stepping back and aside in a fight is not leaving the route, nor keeping off spikes.
         if (InDanger || BySpikes(p, 70f) || left < _leastLeft || left < _mostLeft - CellsPerStep) _leastLeft = _mostLeft = left;
-        else if (left > _leastLeft + WrongWayCells && now - _lastPromptMs > 2000)
+        else if (left > _leastLeft + WrongWayCells && now - _lastPromptMs > (open ? Math.Max(2000, _heedMs + 1000) : 2000))
         {
             _leastLeft = _mostLeft = left;   // again only after five steps more
             if (_guideCat != Cat.Enemies && _guideCat != Cat.Players)
             {
-                SayTurn(T($"Off the route. Go {leg.Dir}", $"Fuera de la ruta. Ve {leg.Dir}"));
+                Leg back = open ? WayFrom(HeardAt(p)) ?? leg : leg;
+                SayTurn(T($"Off the route. Go {back.Dir}", $"Fuera de la ruta. Ve {back.Dir}"));
                 _legEnd = leg.End;
                 _legStartLen = toTurn;
                 _legPrompted = false;
-                _lastPromptDir = leg.Dir;
-                _lastPromptWay = leg.Way;
-                _lastPromptMs = now;
+                Told(now, back.Dir, back.Way);
                 return;
             }
         }
@@ -2322,26 +2394,42 @@ internal sealed partial class Navigator
         // The way is now another than the one last told (the turn was passed unannounced, or the
         // route worked out anew): said once it is clearly another and worth three steps.
         if (!_legPrompted && _lastPromptWay != Vector2.Zero && leg.Dir != _lastPromptDir && Vector2.Dot(leg.Way, _lastPromptWay) < SameWay &&
-            now - _lastPromptMs > (InDanger ? 3000 : 1500) && toTurn >= LegMin)   // you move about in a fight
+            now - _lastPromptMs > (InDanger ? 3000 : open ? Math.Max(1500, _heedMs + 700) : 1500) && toTurn >= LegMin)   // you move about in a fight
         {
             {
                 // Not announced before the turn: say it now.
-                SayTurn(T($"Now {leg.Dir}, {Steps(toTurn)}", $"Ahora {leg.Dir}, {Steps(toTurn)}"));
-                _lastPromptDir = leg.Dir;
-                _lastPromptWay = leg.Way;
-                _lastPromptMs = now;
+                // From where you will hear it; the way you are going may be right again by then.
+                Leg then = leg;
+                float thenLen = toTurn;
+                if (open)
+                {
+                    Vector2 at = HeardAt(p);
+                    if ((at - p).Length() >= 3f && WayFrom(at) is Leg w) { then = w; thenLen = w.Len; }
+                }
+                Vector2 going = _velocity.Length() > 5f ? ScreenDir(p, p + _velocity) : Vector2.Zero;
+                if (open && going != Vector2.Zero && Vector2.Dot(going, then.Way) > SameWay)
+                {
+                    _lastPromptDir = then.Dir;
+                    _lastPromptWay = then.Way;
+                    return;
+                }
+                SayTurn(T($"Now {then.Dir}, {Steps(thenLen)}", $"Ahora {then.Dir}, {Steps(thenLen)}"));
+                Told(now, then.Dir, then.Way);
+                return;
             }
         }
 
         // About half a second before the turn (never before half the leg is walked): the next leg.
         if (_legPrompted || k + 1 >= _guideLegs.Count) return;
-        float lead = Math.Max(3f, _speed * 0.5f);
+        float lead = Math.Max(3f, _speed * (open ? _heedMs / 1000f : 0.5f));
         // Among spikes a turn half a second early is another trap: timed by how fast you answer.
         bool bySpikes = _run != null || BySpikes(p);
         if (_run != null && now - _wayMs < WayGapMs) return;      // "Go up" is heard out first
         if (bySpikes) lead = Math.Max(3f, _runSpeed * (_goLagMs + HearWayMs) / 1000f);
         if (_run != null && !_goSeen && now - _ranAtMs < toTurn / _runSpeed * 1000f) return;      // not set off yet
-        if (toTurn > lead || _run == null && toTurn > _legStartLen / 2) return;
+        if (toTurn > lead || _run == null && !open && toTurn > _legStartLen / 2) return;
+        // The way told last is heard and taken first; a stretch short of that was told with the one before.
+        if (open && now >= _lastPromptMs && now - _lastPromptMs < _heedMs * 0.8f && toTurn > _speed * 0.25f) return;
 
         Leg next = _guideLegs[k + 1];
         _legPrompted = true;
@@ -2353,21 +2441,19 @@ internal sealed partial class Navigator
         // A short next leg (a step or two around a corner) and the one after it in one line: said
         // apart they came a fraction of a second after each other ("Now right, 2", then "Now up
         // right, 23" 0.36 s later, in the logs of 30 Nov 2026).
-        if (next.Len < ShortLegCells && k + 2 < _guideLegs.Count)
+        if (next.Len < (open ? Math.Max(ShortLegCells, lead) : ShortLegCells) && k + 2 < _guideLegs.Count)
         {
             Leg after = _guideLegs[k + 2];
             _saidAheadEnd = after.End;
             SayTurn(T($"Now {next.Dir}, {Steps(next.Len)}, then {after.Dir}, {Steps(after.Len)}",
                    $"Ahora {next.Dir}, {Steps(next.Len)}, luego {after.Dir}, {Steps(after.Len)}"));
+            Told(now, next.Dir, next.Way);
             _lastPromptDir = after.Dir;
             _lastPromptWay = after.Way;
-            _lastPromptMs = now;
             return;
         }
         SayTurn(T($"Now {next.Dir}, {Steps(next.Len)}", $"Ahora {next.Dir}, {Steps(next.Len)}"));
-        _lastPromptDir = next.Dir;
-        _lastPromptWay = next.Way;
-        _lastPromptMs = now;
+        Told(now, next.Dir, next.Way);
     }
 
     public void ToggleGuide(Func<Entity, string> itemName)
@@ -2399,6 +2485,17 @@ internal sealed partial class Navigator
         if (silent) return;
         Vector2 p = PlayerGrid();
         _say(T($"Guiding to {_guideName}, {RouteText(p, _guideLastPos)}", $"Guiando a {_guideName}, {RouteText(p, _guideLastPos)}"));
+    }
+
+    private Vector2 _routeTo;
+
+    /// <summary>Whether you are within two steps of the route, and it still leads to the target.</summary>
+    private bool OnRoute(Vector2 p)
+    {
+        if (_guidePath == null || _run != null || (_routeTo - _guideLastPos).Length() > 4f || BySpikes(p, 70f)) return false;
+        foreach (var (x, y) in _guidePath)
+            if ((x - p.X) * (x - p.X) + (y - p.Y) * (y - p.Y) <= 36f) return true;
+        return false;
     }
 
     private void TickGuide(long now, Vector2 p)
@@ -2441,13 +2538,16 @@ internal sealed partial class Navigator
         }
 
         // With no way found, looking for one costs most (the whole area is searched): less often.
-        if (_guidePathMs == 0 || now - _guidePathMs > (_guidePath == null ? 3000 : 700))
+        // A route you are still on is kept for a while: worked out anew from your feet each time, it
+        // changed sides around a pillar, and the direction with it.
+        if (_guidePathMs == 0 || now - _guidePathMs > (_guidePath == null ? 3000 : OnRoute(p) ? 3000 : 700))
         {
             long began = System.Diagnostics.Stopwatch.GetTimestamp();
             var run = SpikeRoute(p);                  // over spikes by the plan, not the shortest way (Spikes.cs)
             _guidePath = run ?? FindPath(p, _guideLastPos);
             _guideGap = run != null ? 0f : _pathGap;
             _guideLegs = BuildLegs(_guidePath);
+            _routeTo = _guideLastPos;
             // A long way across a large area takes longer to find: looked for less often.
             _guidePathMs = now + Math.Min(1500, 5 * (long)System.Diagnostics.Stopwatch.GetElapsedTime(began).TotalMilliseconds);
         }
