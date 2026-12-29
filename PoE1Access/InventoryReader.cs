@@ -296,31 +296,47 @@ public partial class PoE1AccessCore
 
     /// <summary>The item's kind for its sound, or null when the player's choice of items leaves it out.</summary>
     private Synth.Loot? LootKindOf(Entity ground) =>
-        ItemKind(ground, out ItemRarity rarity) is { } kind && ItemWanted(kind, rarity, Settings.LootFilter.Value) ? kind : null;
+        ItemKind(ground, out ItemRarity rarity, out bool gear) is { } kind && ItemWanted(kind, rarity, gear, Settings.LootFilter.Value) ? kind : null;
 
     /// <summary>Whether the player's choice lets this item be named; one not read yet is.</summary>
     private bool ItemNamed(Entity ground) =>
-        Settings.LootFilter.Value == 0 || ItemKind(ground, out ItemRarity rarity) is not { } kind || ItemWanted(kind, rarity, Settings.LootFilter.Value);
+        Settings.LootFilter.Value == 0 || ItemKind(ground, out ItemRarity rarity, out bool gear) is not { } kind || ItemWanted(kind, rarity, gear, Settings.LootFilter.Value);
 
     // The player's choice of items, by quality (as in Poe2Access, with a step for each quality):
-    // 0 all, 1 magic or better, 2 rare or better, 3 unique only. What has no quality of its own and
-    // is always worth having comes through at every step; the two common scrolls only up to 1.
-    internal static bool ItemWanted(Synth.Loot kind, ItemRarity rarity, int level) => level <= 0 || kind switch
+    // 0 all, 1 magic or better, 2 rare or better, 3 unique only. Only gear is chosen by its quality:
+    // currency, gems, maps, scarabs, fragments, keys, contracts and whatever else is not worn or
+    // wielded comes through at every step; the two common scrolls only up to 1.
+    internal static bool ItemWanted(Synth.Loot kind, ItemRarity rarity, bool gear, int level) => level <= 0 || kind switch
     {
-        Synth.Loot.Currency or Synth.Loot.Gem or Synth.Loot.Quest or Synth.Loot.Map or Synth.Loot.Card or Synth.Loot.Unique => true,
         Synth.Loot.Scroll => level <= 1,
+        Synth.Loot.Unique => true,
+        _ when !gear => true,
         _ => rarity >= (level == 1 ? ItemRarity.Magic : level == 2 ? ItemRarity.Rare : ItemRarity.Unique),
     };
 
-    private Synth.Loot? ItemKind(Entity ground, out ItemRarity rarity)
+    private static readonly string[] GearFolders =
+    {
+        "Weapons", "Armours", "Amulets", "Amulet", "Rings", "Belts", "Quivers", "Flasks", "Jewels", "Tinctures", "Trinkets", "AnimalCharms",
+    };
+
+    /// <summary>Whether an item is gear (worn, wielded, a flask or a jewel), by its folder in the game's data.</summary>
+    internal static bool IsGear(string path)
+    {
+        string[] parts = (path ?? "").Split('/');
+        return parts.Length > 3 && parts[1] == "Items" && Array.IndexOf(GearFolders, parts[2]) >= 0;
+    }
+
+    private Synth.Loot? ItemKind(Entity ground, out ItemRarity rarity, out bool gear)
     {
         rarity = ItemRarity.Normal;
+        gear = false;
         Entity item = Try(() => ground.GetComponent<ExileCore.PoEMemory.Components.WorldItem>()?.ItemEntity, null);
         if (item == null || item.Address == 0) return null;
         string path = Try(() => item.Path, "") ?? "";
         string cls = Try(() => _itemTypesReady ? GameController.Files.BaseItemTypes.Translate(path)?.ClassName : "", "") ?? "";
         ModsComp mods = GetComp<ModsComp>(item);
         rarity = mods != null ? Try(() => mods.ItemRarity, ItemRarity.Normal) : ItemRarity.Normal;
+        gear = IsGear(path);
 
         Synth.Loot kind;
         if (path.Contains("/QuestItems/") || cls.StartsWith("Quest", StringComparison.OrdinalIgnoreCase)) kind = Synth.Loot.Quest;

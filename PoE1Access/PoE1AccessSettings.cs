@@ -95,7 +95,7 @@ public class PoE1AccessSettings : ISettings
     // screen, more often as you get closer.
     public ToggleNode LootSounds { get; set; } = new ToggleNode(true);
     // Which items sound and are named as you come near: 0 = all, 1 = magic or better, 2 = rare or
-    // better, 3 = unique only; currency, gems, quest items, maps and cards at every step
+    // better, 3 = unique only; what is not gear (currency, gems, maps, scarabs...) at every step
     // (InventoryReader.ItemWanted). The scanner lists every item.
     public RangeNode<int> LootFilter { get; set; } = new RangeNode<int>(0, 0, 3);
 
