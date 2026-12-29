@@ -15,7 +15,9 @@ namespace PoE1Access;
 //           switch, moves a volume or speed in steps of 5, plays the sound it controls.
 //   Back:   tap L3 (Backspace) goes up one level; at the top it closes.
 //   Close:  double tap L3, or hold F3 again: "Settings closed".
-// Exile API saves the values itself (config\PoE1Access\settings), as for its F12 window.
+// Exile API saves the values itself only as it closes properly, and stopping or updating the mod
+// ends it at once: what was changed since was lost ("it turned itself off", 29 Dec 2026). So a
+// change made here is saved here.
 public partial class PoE1AccessCore
 {
     private sealed class MenuItem
@@ -32,6 +34,12 @@ public partial class PoE1AccessCore
         public string Text;                           // a tutorial page, read as it is
         public Action StartPractice;                  // the tutorial's "Try it now", or a switch's action
         public Func<string> Describe;                 // said instead of Text when moving left
+    }
+
+    private void KeepSettings()
+    {
+        try { _SaveSettings(); PluginLog.Write("Settings saved"); }
+        catch (Exception ex) { PluginLog.Write("Settings not saved: " + ex.Message); }
     }
 
     private List<MenuItem> _menuRoot;
@@ -75,7 +83,7 @@ public partial class PoE1AccessCore
                 Sw(T("Say new quest objectives as they appear", "Decir los objetivos de misión nuevos cuando aparecen"), Settings.QuestObjectives),
                 Sw(T("Loot follows the game's loot filter", "El botín sigue el filtro de botín del juego"), Settings.FollowLootFilter),
                 Sw(T("Explore mode: guiding to unexplored ground goes on to the next", "Modo exploración: la guía al terreno sin explorar sigue al siguiente"), Settings.ExploreMode),
-                Sw(T("Guide to the scanner's choice without confirming", "Guiar a la elección del escáner sin confirmar"), Settings.GuideWithoutConfirming),
+                Sw(T("Guide starts as you move through the scanner", "La guía empieza al moverte por el escáner"), Settings.GuideWithoutConfirming),
                 Sw(T("Warn about dangerous map mods", "Avisar de modificadores de mapa peligrosos"), Settings.MapModWarnings),
                 Sw(T("Atlas finder on the D-pad", "Buscador del Atlas en la cruceta"), Settings.AtlasFinder),
                 Sw(T("Quest route, once you have finished the campaign", "Ruta de misión, una vez terminada la campaña"), Settings.QuestRoute),
@@ -369,6 +377,7 @@ public partial class PoE1AccessCore
         if (it.Toggle != null)
         {
             it.Toggle.Value = !it.Toggle.Value;
+            KeepSettings();
             Say(it.Toggle.Value ? T($"{it.Label}, on", $"{it.Label}, activado") : T($"{it.Label}, off", $"{it.Label}, desactivado"), true);
             return;
         }
@@ -377,6 +386,7 @@ public partial class PoE1AccessCore
             int v = Math.Max(it.Range.Min, Math.Min(it.Range.Max, it.Range.Value + dx * it.Step));
             bool edge = v == it.Range.Value;
             it.Range.Value = v;
+            KeepSettings();
             Say((it.Words ?? (n => n.ToString()))(v) + (edge ? (dx > 0 ? T(", highest", ", máximo") : T(", lowest", ", mínimo")) : ""), true);
             it.OnChange?.Invoke(v);
         }

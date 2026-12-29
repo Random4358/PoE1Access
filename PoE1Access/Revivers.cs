@@ -104,6 +104,9 @@ internal sealed partial class Navigator
             if (!usingAbility || actionId == last) continue;
             string skill = Try(() => actor.CurrentAction?.Skill?.InternalName, "") ?? "";
             if (!IsRaiseSkill(skill)) continue;
+            // You are told which side it is on: the scanner and the guide know as much, seen or not
+            // (they led to where it had last been seen while it was heard elsewhere, 29 Dec 2026).
+            _reviverSeen[id] = (g, Describe(e, null), now);
             PluginLog.Write("Reviving: " + kind + " " + skill + " at " + dist.ToString("0") + " cells");
             float pan = SidePan(p, g);
             _audio.Play("reviver:" + pan + ":1", () => Synth.ReviverCall(pan, 1f), (EnemyVolume?.Invoke() ?? 0.7f) * 1.2f);
@@ -130,7 +133,64 @@ internal sealed partial class Navigator
             if (listed.Contains(kv.Key)) continue;
             Entity e = Entities().FirstOrDefault(x => Try(() => (long)x.Id, 0L) == kv.Key);
             if (e != null && !Try(() => e.IsAlive, true)) continue;
-            yield return new ScanItem { Pos = kv.Value.Pos, Label = kv.Value.Label + T(", last seen", ", visto por última vez"), Cat = Cat.Enemies };
+            yield return new ScanItem { Pos = kv.Value.Pos, Label = kv.Value.Label + T(", last seen", ", visto por última vez"), Cat = Cat.Enemies, ReviverId = kv.Key };
         }
     }
+
+    private bool _guideWaits;                 // at a reviver's last place, and it is not there
+
+    /// <summary>The guide's reviver, when it is not in view: taken up again as it comes back into
+    /// view, else led to where it was last seen or heard raising the dead. False when the guide
+    /// has nothing more to do now.</summary>
+    private bool FollowReviver(Vector2 p)
+    {
+        long id = _guideTarget.ReviverId;
+        if (id == 0) return true;
+        Entity e = Entities().FirstOrDefault(x => Try(() => (long)x.Id, 0L) == id);
+        if (e != null && !Try(() => e.IsAlive, true))
+        {
+            _say(T($"{NameOf(e, null)} is dead", $"{NameOf(e, null)} ha muerto"));
+            _guideTarget = null;
+            return false;
+        }
+        if (e != null && OnScreen(e))
+        {
+            _guideTarget.E = e;
+            _guideName = NameOf(e, null);
+        }
+        else
+        {
+            _guideTarget.E = null;
+            if (!_reviverSeen.TryGetValue(id, out var seen))
+            {
+                _say(T("Guide off", "Guía desactivada"));
+                _guideTarget = null;
+                return false;
+            }
+            _guideTarget.Pos = seen.Pos;
+        }
+        Vector2 at = PosOf(_guideTarget);
+        if (!_guideWaits)
+        {
+            if (_guideTarget.E != null || (at - p).Length() >= ArriveCells || BehindWall(p, at, ArriveCells)) return true;
+            _guideWaits = true;
+            _guideLastPos = at;
+            _guideName = _guideTarget.Label;
+            _say(T("Not here now. The guide goes on when it is seen or heard again", "Ya no está aquí. La guía sigue cuando se vea u oiga de nuevo"));
+            return false;
+        }
+        if (_guideTarget.E == null && (at - _guideLastPos).Length() < 9f) return false;
+        _guideWaits = false;
+        _guideLastPos = at;
+        _guidePath = null;
+        _guidePathMs = 0;
+        ResetPrompts();
+        _say(T($"Guiding to {_guideName}, {RouteText(p, at)}", $"Guiando a {_guideName}, {RouteText(p, at)}"));
+        return true;
+    }
+
+    /// <summary>Near as the crow flies, but with a wall between and a longer way round. Before the
+    /// way is worked out, any wall counts.</summary>
+    private bool BehindWall(Vector2 p, Vector2 at, float arrive) =>
+        !InSight(p, at) && (_guidePath != null ? PathLength(_guidePath) > 2 * arrive : _guidePathMs == 0);
 }

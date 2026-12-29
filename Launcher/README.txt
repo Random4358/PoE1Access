@@ -59,7 +59,7 @@ puts a steady hum on the target instead, from its side and higher as its life fa
 prison) are named "reviver", make a hollow rising two-note call instead of a growl, are always
 among the enemies you hear (right after a boss, and behind walls too), and "reviving" is said
 from their side the moment they start to raise the dead. They come first in the scanner's
-Enemies, and one that runs out of view stays listed for 30 seconds where you last saw it
+Enemies, and one that runs out of view stays listed for 30 seconds where you last saw it or heard it raise the dead, and the guide goes on to it from there
 ("Brittle Cleric, reviver, last seen"). Settings: EnemySounds, EnemyVolume, AnnounceEnemies,
 EnemyDirections, TargetHum, ReviverAlerts, CrosshairBeep, AnnounceTarget.
 
@@ -268,7 +268,7 @@ In game (controller, L3 = left stick click / keyboard):
 - World map (from a waypoint): opening it says the act and your current quest; moving the
   selection says the place and its kind ("Lioneye's Watch, Town"); tap L3 for its flavour text
 - Triple tap L3 / Delete: guide to the chosen thing on or off (R3 is left to the game, which
-  opens skill binding with it). With "Guide to the scanner's choice without confirming" on
+  opens skill binding with it). With "Guide starts as you move through the scanner" on
   (Navigation, off by default) the guide starts by itself on whatever the scanner names, with
   nothing more said, and the next flick moves it; triple tap L3 still turns it off.
 - F9: repeat the last thing said

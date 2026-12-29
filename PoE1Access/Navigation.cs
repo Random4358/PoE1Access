@@ -1302,6 +1302,7 @@ internal sealed partial class Navigator
         public Vector2 Pos;       // a place's grid position
         public string Label = ""; // a place's name
         public Cat Cat;
+        public long ReviverId;    // an enemy that raises the dead: followed out of view (Revivers.cs)
     }
 
     private static ScanItem Of(Entity e)
@@ -2336,6 +2337,8 @@ internal sealed partial class Navigator
     {
         if (_scanChoice == null) return;
         _guideTarget = _scanChoice;
+        _guideWaits = false;
+        if (_guideTarget.E != null && ReviverAlerts && IsReviver(_guideTarget.E)) _guideTarget.ReviverId = Try(() => (long)_guideTarget.E.Id, 0L);
         _guideCat = _guideTarget.Cat;
         _guideItemName = itemName;
         _guideName = NameOf(_guideTarget, itemName);
@@ -2351,6 +2354,7 @@ internal sealed partial class Navigator
     private void TickGuide(long now, Vector2 p)
     {
         if (_guideTarget == null) return;
+        if (!FollowReviver(p)) return;
 
         bool valid = StillThere(_guideTarget);
         if (valid) _guideLastPos = PosOf(_guideTarget);
@@ -2359,7 +2363,7 @@ internal sealed partial class Navigator
 
         // Unexplored ground: the guide leads to where the unseen ground began (about 60 cells of
         // new ground on), then the list is worked out again.
-        if (_guideTarget.E == null && dist < 13f)
+        if (_guideTarget.E == null && _guideTarget.Cat is Cat.Unexplored or Cat.Explored && dist < 13f)
         {
             // Explore mode: on to the next unexplored ground (Mapping.cs).
             if (ExploreMode && _guideTarget.Cat == Cat.Unexplored) { if (!ExploreNext(p)) _guideTarget = null; return; }
@@ -2372,13 +2376,14 @@ internal sealed partial class Navigator
         // Arrived: as close as the game lets you walk. NPCs and objects stop you about 12 cells
         // away to interact, so they count from 13 cells; items on the ground from 6.
         float arrive = _guideCat == Cat.Items ? 6f : ArriveCells;
-        if (dist < arrive)
+        bool walled = dist < arrive + 4f && BehindWall(p, _guideLastPos, arrive);
+        if (dist < arrive && !walled)
         {
             Tell(PoE1Access.News.Arrivals, T($"Arrived at {_guideName}", $"Llegaste a {_guideName}"), true, true);
             _guideTarget = null;
             return;
         }
-        if (!valid && dist < arrive + 4f)
+        if (!valid && dist < arrive + 4f && !walled)
         {
             Tell(PoE1Access.News.Arrivals, T($"Arrived where {_guideName} was", $"Llegaste a donde estaba {_guideName}"), true, true);
             _guideTarget = null;
