@@ -298,7 +298,7 @@ internal sealed partial class Navigator
     private long _haltSaidMs;
 
     /// <summary>You are to stand still: no turns and no guide sound meanwhile.</summary>
-    private bool SpikeHold => _haltSaidMs > 0 && _spikeTickMs - _haltSaidMs < 1500 || _run != null && !_running || _run != null && _stopSaid && !_run.Last;
+    private bool SpikeHold => _foesSinceMs > 0 || _haltSaidMs > 0 && _spikeTickMs - _haltSaidMs < 1500 || _run != null && !_running || _run != null && _stopSaid && !_run.Last;
 
     /// <summary>The run you are on, for the guide's turns and sound; null without one.</summary>
     private List<(int X, int Y)> SpikeRoute(Vector2 p)
@@ -345,6 +345,7 @@ internal sealed partial class Navigator
     private void CallSpikes(long now, Vector2 p)
     {
         bool guided = _guideTarget != null && !_guideWaits;
+        if (!guided || !DodgeWarnings || _wasDead) _foesSinceMs = 0;
         if (!DodgeWarnings || _wasDead) { DropRun(); return; }
         if (_run != null && _runGuided != guided) DropRun();
         bool on = OnSpikes(p);
@@ -426,6 +427,7 @@ internal sealed partial class Navigator
                 _nextPlanMs = now + 100;
                 _noWaySinceMs = 0;
                 _noWaySaid = false;
+                _foesSinceMs = 0;
                 KeepOff(now, p, on, moving);
                 return;
             }
@@ -449,6 +451,11 @@ internal sealed partial class Navigator
             }
             if (!hit) { _nextPlanMs = now + 100; return; }
         }
+
+        // Enemies on you: off the spikes, not farther in; and from safe ground not onto them.
+        if (guided && on && _inSight.Any(x => (x.G - p).Length() < FoesCloseCells)) goal = null;
+        if (on) _foesSinceMs = 0;
+        else if (guided && FoesFirst(now, p)) { _nextPlanMs = Math.Max(_nextPlanMs, now + 200); return; }
 
         // Stand first: the way is told from where you are, not from where you were walking by.
         if (!on && moving)
@@ -503,6 +510,40 @@ internal sealed partial class Navigator
 
     private long _turnSaidMs;
     private void SayTurn(string text) { if (_run != null) { _turnSaidMs = _spikeTickMs; SaySpikes(text); } else _say(text); }
+
+    private const float FoesNearCells = 45f, FoesCloseCells = 20f;
+    private const int FoesWaitMs = 12000, FoesLetMs = 20000;
+    private long _foesSinceMs, _foesSeenMs, _foesSaidMs, _foesLetMs = -100000;
+
+    /// <summary>Enemies in sight before the spikes: fought on safe ground, for on the spikes a blow
+    /// holds you where the next beat hits (29 Dec 2026: two deaths so). Those that keep away are
+    /// waited for only so long.</summary>
+    private bool FoesFirst(long now, Vector2 p)
+    {
+        var near = _inSight.Where(x => (x.G - p).Length() < FoesNearCells).OrderBy(x => (x.G - p).Length()).ToList();
+        bool close = near.Count > 0 && (near[0].G - p).Length() < FoesCloseCells;
+        if (near.Count > 0) _foesSeenMs = now;
+        else if (_foesSinceMs == 0 || now - _foesSeenMs > 1500) { _foesSinceMs = 0; return false; }
+        else return true;                                          // out of sight for a moment
+        if (!close && now - _foesLetMs < FoesLetMs) return false;
+        if (_foesSinceMs == 0) { _foesSinceMs = now; _foesSaidMs = 0; }
+        if (close) _foesSinceMs = now;
+        else if (now - _foesSinceMs > FoesWaitMs)
+        {
+            _foesLetMs = now;
+            _foesSinceMs = 0;
+            SaySpikes(T("Enemies keep away, going on", "Los enemigos no se acercan, seguimos"));
+            _nextPlanMs = now + 1500;
+            return true;
+        }
+        if (_foesSaidMs == 0 || now - _foesSaidMs > 10000)
+        {
+            _foesSaidMs = now;
+            string dir = DirName(ScreenDir(p, near[0].G));
+            SaySpikes(T($"Stay, fight here, {near.Count}, {dir}", $"Quédate, lucha aquí, {near.Count}, {dir}"));
+        }
+        return true;
+    }
 
     private bool _keptOff;
 

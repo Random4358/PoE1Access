@@ -223,11 +223,13 @@ guide on it then leads you over them by runs and stops:
   "Stop"                          stand still: here nothing comes up for now
   "Go left, 8"                    at once: where you stand is about to be hit
   "Spikes, no clear run this way" no way at your speed
+  "Stay, fight here, 3, up left"  enemies before the spikes: fight them on safe ground first
+  "Enemies keep away, going on"   none came near for 12 seconds; you are led on
 While you are to stand, the guide's sound and its turns are silent. "Go" and "Stop" come a little
 early, by how fast you answer, which it learns. With the guide off you are told the way off the
 spikes when they are about to hit you. Spikes in a row are named once ("16 spike traps in a row").
-No other news cuts these words off. Monsters and bleeding still hurt you on the way: clear what
-you can reach first. ("Dodge warning" setting. STILL BEING TRIED OUT: you can still be hit.)
+No other news cuts these words off. With enemies on you among the spikes you are led off them,
+not farther in. ("Dodge warning" setting. STILL BEING TRIED OUT: you can still be hit.)
 Traps have a scanner kind of their own, Traps, and a trap ticks from its side (a quick metallic
 double tick) when you are about to walk into it: close, where the left stick points, or right
 beside you. When a trap close to you is about to strike (spikes coming up, a jet firing, a blade
