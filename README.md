@@ -161,8 +161,8 @@ that menu.
 ### Mod controls in play
 
 - **Tap L3** (Insert): where the thing you chose in the scanner is now.
-- **Double tap L3** (F1): your level and how far you are to the next, life, mana, energy shield,
-  flask uses, the area and its level, how much you have explored, and the area's description.
+- **Double tap L3** (F1): your life, mana, energy shield, flask uses, your
+  level and how far you are to the next, the area and its level, how much you have explored, and the area's description.
 - **Triple tap L3** (Delete): the guide to the chosen thing, on or off. With "Guide starts as you move through the scanner" on (off by default, as in Poe2Access) the guide starts by itself on
   whatever the scanner names, and the next flick moves it.
 - **Hold L3 + right stick up or down** (Page Up, Page Down): the scanner's previous or next

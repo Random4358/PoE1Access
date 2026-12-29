@@ -774,8 +774,6 @@ public partial class PoE1AccessCore : BaseSettingsPlugin<PoE1AccessSettings>
         var parts = new List<string>();
         // In a fight only what it needs, your life first (Fight.cs).
         bool fight = _nav != null && _nav.InDanger;
-        string level = fight ? "" : LevelText();
-        if (level.Length > 0) parts.Add(level);
         int lifePct = Pct(life.CurHP, life.MaxHP), manaPct = Pct(life.CurMana, life.MaxMana);
         parts.AddRange(new[]
         {
@@ -808,6 +806,10 @@ public partial class PoE1AccessCore : BaseSettingsPlugin<PoE1AccessSettings>
             Say(JoinSpeech(parts), true);
             return;
         }
+
+        // Life and the rest first, then your level (asked for 29 Dec 2026).
+        string level = LevelText();
+        if (level.Length > 0) parts.Add(level);
 
         int gold = Try(() => GameController.IngameState.ServerData.Gold, -1);
         if (gold > 0) parts.Add(T($"Gold {gold}", $"Oro {gold}"));
