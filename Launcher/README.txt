@@ -263,6 +263,8 @@ their state ("Lever, not pulled", "Locked Door, locked, a lever opens it"); unex
 that holds the trial says "leads to the Trial of Ascendancy". Every other door is under Doors,
 with the switches that open some of them. A hidden door is not listed until it opens; then the mod
 says so ("A hidden door opened, up left").
+The Challenges window (game menu, challenges/achievements): each row's name, progress and what
+to do; expand it (A) for its parts, those left first. Opening a tab says how many are complete.
 At the boss cauldron the mod says which Fates are selected ("Crowkeeper", "Selected" or "Not
 selected") as you change them, and "Fates not invoked" when you close it without confirming.
 The guide tells each turn as far ahead as you need to hear it and turn, learned as you play.
