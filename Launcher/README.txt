@@ -292,8 +292,9 @@ In game (controller, L3 = left stick click / keyboard):
 - Hold L3 + right stick left or right / Home, End: previous or next thing, nearest first
 - Tap L3 / Insert: where the chosen thing is now
 - Double tap L3 / F1 (in a fight: life, enemies by side, the clear way out, flasks): life, mana, energy shield, flasks, level and how far you are to the next, gold, area,
-  how much you have explored, and the area's description (its size, how open it is, where you
+  the area's description (its size, how open it is, where you
   are in it, its waypoint and where it leads; also said the first time you enter an area)
+  and how much of it you have explored ("explored 75 percent"; also said on coming back to an area)
 - On the character sheet, hold L3 + right stick: up and down for each stat, left and right for
   each section
 - In the skills panel, hold L3 + right stick: left and right for each skill on your skill bar,

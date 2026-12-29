@@ -819,16 +819,12 @@ public partial class PoE1AccessCore : BaseSettingsPlugin<PoE1AccessSettings>
         int areaLevel = Try(() => GameController.Area.CurrentArea.RealLevel, 0);
         if (area.Length > 0) parts.Add(areaLevel > 0 ? T($"{area}, area level {areaLevel}", $"{area}, nivel de área {areaLevel}") : area);
 
-        bool town = Try(() => GameController.Area.CurrentArea.IsTown || GameController.Area.CurrentArea.IsHideout, false);
-        if (!town && _nav != null)
-        {
-            var explored = _nav.ExploredPercent();
-            parts.Add(T($"explored {explored} percent", $"explorado {explored} por ciento"));
-        }
         // The area's description after the rest, without its name and level again.
         string described = _nav != null ? Try(() => _nav.DescribeArea(), "") : "";
         int firstStop = described.IndexOf(". ", StringComparison.Ordinal);
         if (firstStop > 0) parts.Add(described.Substring(firstStop + 2));
+        string explored = _nav != null ? Try(() => _nav.ExploredWords(), "") : "";
+        if (explored.Length > 0) parts.Add(explored);
         Say(JoinSpeech(parts), true);
     }
 

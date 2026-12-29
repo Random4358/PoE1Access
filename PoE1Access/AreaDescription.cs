@@ -46,10 +46,23 @@ internal sealed partial class Navigator
         }, false);
         string id = Try(() => _gc.IngameState.Data.CurrentArea?.Id, "") ?? "";
         if (id.Length == 0) return;
-        // Coming back, or with descriptions off: still that a trial waits here.
+        // How much of it you have explored comes last (Poe2Access); in an area just entered for the
+        // first time there is nothing to tell yet.
+        int explored = ExploredPercent();
+        string seen = DescribeAreas && explored >= 5 ? ExploredWords(explored) : "";
+        // Coming back, or with descriptions off: still that a trial waits here, and how much is explored.
         string text = _areasDescribed.Add(id) && DescribeAreas ? DescribeArea()
             : TrialOfArea() is { Done: false } ? T("This area has a Trial of Ascendancy, not done yet", "Esta área tiene una Prueba de Ascendencia, sin hacer") : "";
+        text = string.Join(". ", new[] { text, seen }.Where(t => t.Length > 0));
         if (text.Length > 0) _sayQueued(text);
+    }
+
+    /// <summary>"explored 75 percent"; "" in a town or hideout, or before the map is known.</summary>
+    public string ExploredWords(int percent = -1)
+    {
+        if (_grid == null || Try(() => _gc.Area.CurrentArea.IsTown || _gc.Area.CurrentArea.IsHideout, false)) return "";
+        int explored = percent >= 0 ? percent : ExploredPercent();
+        return T($"explored {explored} percent", $"explorado {explored} por ciento");
     }
 
     /// <summary>The whole description of the current area, or "" when it is not known yet.</summary>
