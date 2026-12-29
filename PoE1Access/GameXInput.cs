@@ -20,15 +20,22 @@ namespace PoE1Access;
 ///   +0x74  vendor id, product id (0B05:1B4C on the Ally)
 /// Other Windows builds may move the table, so every pointer in xinput1_4's .data is tried with
 /// the same record checks when the known place does not hold one.
+///
+/// The table and its records are let go when the game loses the controller (the device asleep,
+/// the game not in front) and made anew elsewhere when it is back. The old record's bytes stay as
+/// they were and still look right, so it was read for ever, with no button ever pressed: no
+/// scanner, no guide until the mod was started again (29 Dec 2026). So the way to the record is
+/// followed from xinput1_4's own data on every read.
 /// </summary>
 internal sealed class GameXInput
 {
     private const int KnownTable = 0x17CE8, RecordSize = 0x80, StateAt = 0x40, IdsAt = 0x74;
 
     private readonly Func<IMemory> _mem;
+    private long _tableAt;                    // where in xinput1_4's data the pointer to the table is
     private long _record, _nextSearchMs;
     private int _pid;
-    private bool _logged;
+    private readonly System.Collections.Generic.Dictionary<long, uint> _packets = new System.Collections.Generic.Dictionary<long, uint>();
 
     public GameXInput(Func<IMemory> mem) { _mem = mem; }
 
@@ -44,31 +51,53 @@ internal sealed class GameXInput
         try
         {
             int pid = m.Process?.Id ?? 0;
-            if (pid != _pid) { _pid = pid; _record = 0; _nextSearchMs = 0; }
-            if (_record != 0)
+            if (pid != _pid) { _pid = pid; _record = _tableAt = 0; _nextSearchMs = 0; }
+            byte[] r = _tableAt != 0 ? Current(m) : null;
+            if (r != null)
             {
-                byte[] r = m.ReadBytes(_record, RecordSize);
-                if (!IsRecord(r)) _record = 0;
-                else
-                {
-                    buttons = BitConverter.ToUInt16(r, StateAt);
-                    lx = BitConverter.ToInt16(r, StateAt + 4); ly = BitConverter.ToInt16(r, StateAt + 6);
-                    rx = BitConverter.ToInt16(r, StateAt + 8); ry = BitConverter.ToInt16(r, StateAt + 10);
-                    return true;
-                }
+                buttons = BitConverter.ToUInt16(r, StateAt);
+                lx = BitConverter.ToInt16(r, StateAt + 4); ly = BitConverter.ToInt16(r, StateAt + 6);
+                rx = BitConverter.ToInt16(r, StateAt + 8); ry = BitConverter.ToInt16(r, StateAt + 10);
+                return true;
             }
+            // None at the place known: another may hold it (looked for now and then).
             if (now < _nextSearchMs) return false;
             _nextSearchMs = now + 5000;
-            _record = Search(m);
-            if (_record != 0 && !_logged)
-            {
-                _logged = true;
-                byte[] r = m.ReadBytes(_record, RecordSize);
-                PluginLog.Write($"Controller: reading the game's own controller state ({BitConverter.ToUInt16(r, IdsAt):X4}:{BitConverter.ToUInt16(r, IdsAt + 2):X4})");
-            }
+            long at = Search(m);
+            if (at != 0) _tableAt = at;
         }
         catch { _record = 0; }
         return false;
+    }
+
+    /// <summary>The record in use now, null for none. With several (a controller connected again
+    /// under another number), the one whose state changed last.</summary>
+    private byte[] Current(IMemory m)
+    {
+        byte[] best = null;
+        long bestAt = 0, changedAt = 0;
+        long table = Ptr(m, _tableAt);
+        byte[] slots = table != 0 ? m.ReadBytes(table, 0x40) : null, changed = null;
+        for (int k = 0; slots != null && k + 8 <= slots.Length; k += 8)
+        {
+            long at = BitConverter.ToInt64(slots, k);
+            if (at <= 0x10000 || at >= 0x7FFFFFFFFFFF) continue;
+            byte[] r = m.ReadBytes(at, RecordSize);
+            if (!IsRecord(r)) continue;
+            uint packet = BitConverter.ToUInt32(r, 0x3C);
+            if (_packets.TryGetValue(at, out uint was) && was != packet) { changed = r; changedAt = at; }
+            _packets[at] = packet;
+            if (best == null || at == _record) { best = r; bestAt = at; }
+        }
+        if (changed != null) { best = changed; bestAt = changedAt; }
+        if (bestAt != _record)
+        {
+            _record = bestAt;
+            if (_packets.Count > 16) _packets.Clear();
+            PluginLog.Write(best == null ? "Controller: the game has none now" :
+                $"Controller: reading the game's own controller state ({BitConverter.ToUInt16(best, IdsAt):X4}:{BitConverter.ToUInt16(best, IdsAt + 2):X4})");
+        }
+        return best;
     }
 
     private static bool IsRecord(byte[] r)
@@ -78,6 +107,7 @@ internal sealed class GameXInput
         return BitConverter.ToInt64(r, 0x10) == -1 && vid != 0 && vid != 0xFFFF && pid != 0 && pid != 0xFFFF;
     }
 
+    /// <summary>Where the pointer to a table that holds a record is, 0 for nowhere.</summary>
     private static long Search(IMemory m)
     {
         var proc = Process.GetProcessById(m.Process.Id);
@@ -85,20 +115,20 @@ internal sealed class GameXInput
         if (xi == null) return 0;
         long b = (long)xi.BaseAddress, end = b + xi.ModuleMemorySize;
 
-        long Table(long table)
+        bool Table(long table)
         {
             long t = Ptr(m, table);
-            if (t == 0 || t >= b && t < end) return 0;
+            if (t == 0 || t >= b && t < end) return false;
             byte[] slots = m.ReadBytes(t, 0x40);
             for (int k = 0; k + 8 <= slots.Length; k += 8)
             {
                 long rec = BitConverter.ToInt64(slots, k);
-                if (rec > 0x10000 && rec < 0x7FFFFFFFFFFF && IsRecord(m.ReadBytes(rec, RecordSize))) return rec;
+                if (rec > 0x10000 && rec < 0x7FFFFFFFFFFF && IsRecord(m.ReadBytes(rec, RecordSize))) return true;
             }
-            return 0;
+            return false;
         }
 
-        if (KnownTable < xi.ModuleMemorySize && Table(b + KnownTable) is long known && known != 0) return known;
+        if (KnownTable < xi.ModuleMemorySize && Table(b + KnownTable)) return b + KnownTable;
 
         // Elsewhere in .data on other Windows builds.
         byte[] hdr = m.ReadBytes(b, 0x400);
@@ -111,7 +141,7 @@ internal sealed class GameXInput
             if (System.Text.Encoding.ASCII.GetString(hdr, s, 8).TrimEnd('\0') != ".data") continue;
             long rva = BitConverter.ToUInt32(hdr, s + 12), size = BitConverter.ToUInt32(hdr, s + 8);
             for (long a = b + rva; a + 8 <= b + rva + size; a += 8)
-                if (Table(a) is long rec && rec != 0) return rec;
+                if (Table(a)) return a;
         }
         return 0;
     }
