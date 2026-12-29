@@ -190,7 +190,7 @@ enemy first comes near, passive points when you level up, the passive tree, inve
 character sheet, a vendor and skill binding the first time you open them, gems when one comes
 into your bag, life and flasks when your life first runs low, and towns, waypoints, the bandits,
 your hideout, the trials, the Labyrinth, resistances, maps and the Covens when you reach them.
-While a lesson plays: tap L3 for the next page, double tap to stop it (it comes back later),
+While a lesson plays: tap L3 for the next page, double tap to stop it (it does not start again),
 hold L3 to hear the page again. Lessons wait while an enemy is near, and each new character hears
 them from the start (app\mechanics-seen.txt). At the end of the Tutorial menu, "Tutorials for
 this character" turns them on or off for the character you are playing, and "Ask new characters

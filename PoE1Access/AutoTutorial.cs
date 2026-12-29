@@ -25,10 +25,10 @@ namespace PoE1Access;
 // when your life first runs low; towns, waypoints, the bandits, your hideout, the trials, the
 // Labyrinth, resistances, maps and the Covens when you reach them.
 //
-// A lesson is read page by page: tap L3 for the next page, double tap to stop (the rest wait for
-// another time), hold L3 to hear the page again. While a lesson plays these three are the
+// A lesson is read page by page: tap L3 for the next page, double tap to stop it for
+// good, hold L3 to hear the page again. While a lesson plays these three are the
 // lesson's; everything else works as usual. Lessons wait while an enemy is near or the mod menu is
-// open, and come one at a time. A lesson heard once is not started again on that character
+// open, and come one at a time. A lesson heard or stopped is not started again on that character
 // (app\mechanics-seen.txt); all of them stay in the tutorial menu. "Tutorials start as you meet
 // each part of the game" in the Speech submenu turns this on or off later.
 //
@@ -71,9 +71,12 @@ public partial class PoE1AccessCore
     private bool? TutorialAnswerNow()
     {
         string who = TutorialCharacter();
-        if (who.Length > 0 && SeenHas("answer:yes:" + who)) return true;
-        if (who.Length > 0 && SeenHas("answer:no:" + who)) return false;
-        if (who.Length > 0 && NewCharacter()) return SeenHas("ask:never") ? false : null;   // a new character is asked
+        // While an area loads the game gives no character for a moment. The shared answer then stood
+        // in for it, and a character that had said no was taught at every new area (29 Dec 2026).
+        if (who.Length == 0) return false;
+        if (SeenHas("answer:yes:" + who)) return true;
+        if (SeenHas("answer:no:" + who)) return false;
+        if (NewCharacter()) return SeenHas("ask:never") ? false : null;   // a new character is asked
         if (SeenHas("answer:yes")) return true;
         if (SeenHas("answer:no")) return false;
         return null;
@@ -252,10 +255,10 @@ public partial class PoE1AccessCore
             case ControllerInput.Command.Tap: NextLessonPage(); return true;
             case ControllerInput.Command.DoubleTap:
                 PluginLog.Write("Lesson stopped: " + _lesson.Key);
-                // Not marked heard: it starts again another time.
+                MarkLessonHeard(_lesson.Key);   // stopped is stopped: it does not start by itself again
                 _lesson = null;
                 _nextLessonMs = _clock.ElapsedMilliseconds + 120000;
-                Say(T("Lesson stopped. It will come back later, and it is in the mod menu, under Tutorial.", "Lección parada. Volverá más tarde, y está en el menú del mod, en Tutorial."), true);
+                Say(T("Lesson stopped. It is in the mod menu, under Tutorial.", "Lección parada. Está en el menú del mod, en Tutorial."), true);
                 return true;
             case ControllerInput.Command.Hold:
                 Say(LessonPageText(), true);
