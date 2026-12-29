@@ -66,6 +66,11 @@ internal sealed partial class Navigator
     private int _gridW, _gridH;
     private long _gridLoadedMs = -100000;
     private uint _areaHash;
+    private long _areaSinceMs;
+
+    /// <summary>Whether what is noted now is of this area. ExileApi goes on giving the objects of the
+    /// area left for a moment (the town's people were kept for The Lower Prison, 29 Dec 2026).</summary>
+    private static bool AreaSettled(long now, long since, uint hash, uint apiHash) => hash != 0 && hash == apiHash && now - since >= 3000;
     private long _nextInstancePlacesMs;
 
     private void RefreshGrid(long now)
@@ -77,6 +82,7 @@ internal sealed partial class Navigator
             // What was seen in the instance left is kept, the one entered recalled (InstanceMemory.cs).
             Try(() => { SwitchInstance(hash); return true; }, false);
             _areaHash = hash;
+            _areaSinceMs = now;
             _grid = null;
             ResetAreaState();
         }
@@ -387,8 +393,9 @@ internal sealed partial class Navigator
         Reveal(p);
         RestoreSeenGround();
         TrackDeath(p);
-        RememberExits(now);
-        if (now >= _nextInstancePlacesMs) { _nextInstancePlacesMs = now + 500; Try(() => { RememberInstancePlaces(now); return true; }, false); }
+        bool settled = AreaSettled(now, _areaSinceMs, _areaHash, Try(() => (uint)_gc.Area.CurrentArea.Hash, 0u));
+        if (settled) RememberExits(now);
+        if (settled && now >= _nextInstancePlacesMs) { _nextInstancePlacesMs = now + 500; Try(() => { RememberInstancePlaces(now); return true; }, false); }
         if (!uiBusy) TickAreaDescription(now, p);
         Try(() => { TickAreaCensus(now, p); return true; }, false);   // research, also with a window open (AreaCensus.cs)
 
