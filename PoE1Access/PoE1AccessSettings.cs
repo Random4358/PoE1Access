@@ -156,6 +156,8 @@ public class PoE1AccessSettings : ISettings
     public ToggleNode EnemyDirections { get; set; } = new ToggleNode(true);
     // Two short blips when the game's target lands on a living enemy.
     public ToggleNode CrosshairBeep { get; set; } = new ToggleNode(true);
+    // A soft blip each second for as long as the game's target stays on a boss (with the above).
+    public ToggleNode BossTargetBlip { get; set; } = new ToggleNode(true);
     // A steady hum on the game's target: from its side, higher as its life falls, a falling note
     // when it dies; the blips then only for a target that matters. Off (29 Dec 2026: annoying in
     // play), so the target has Poe2Access's blips; under a new name, as "TargetTone" was saved on.

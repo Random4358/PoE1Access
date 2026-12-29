@@ -678,6 +678,9 @@ internal static class Synth
     }
 
     // Crosshair (Poe2Access): two short blips when the game's target lands on a living enemy.
+    /// <summary>One soft blip: the game's target is still on a boss.</summary>
+    public static float[] HeldBlip() => Tone(0f, 1600, 0.025, 0.25);
+
     public static float[] Blips()
     {
         float[] one = Tone(0f, 1600, 0.025, 0.4);

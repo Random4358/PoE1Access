@@ -19,6 +19,29 @@ namespace PoE1Access;
 internal sealed partial class Navigator
 {
     public bool TargetTone;
+    public bool BossTargetBlip = true;
+
+    // The blips come as the target lands. In a pack that is often; on a boss alone it was once, then
+    // nothing for as long as it stayed, so "the targeting sound is not playing for Merveil" (29 Dec
+    // 2026). So a boss has a soft blip each second while it is the target, and silence means it is not.
+    private const long HeldBlipMs = 1000;
+    private long _bossHeldId = -1, _bossHeldFromMs, _bossSeenMs, _bossBlipMs;
+
+    /// <summary>True when the soft blip is due: the target is the boss it was a second ago.</summary>
+    private bool BossHeld(long tid, bool boss, long now)
+    {
+        if (_bossHeldId != -1 && (tid != _bossHeldId || !boss) && (tid != -1 || now - _bossSeenMs > 400))   // it is let go of for a moment now and then
+        {
+            PluginLog.Write($"Boss target held {(_bossSeenMs - _bossHeldFromMs) / 1000.0:0.0} s");
+            _bossHeldId = -1;
+        }
+        if (tid == -1 || !boss) return false;
+        _bossSeenMs = now;
+        if (_bossHeldId != tid) { _bossHeldId = tid; _bossHeldFromMs = _bossBlipMs = now; return false; }   // the two blips of landing
+        if (now - _bossBlipMs < HeldBlipMs) return false;
+        _bossBlipMs = now;
+        return true;
+    }
 
     private long _toneId = -1, _toneTouchedMs, _toneHeldMs;
     private Entity _toneEntity;

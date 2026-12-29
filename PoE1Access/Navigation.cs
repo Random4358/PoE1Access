@@ -500,6 +500,8 @@ internal sealed partial class Navigator
         // blips only when it lands on something that matters (see TickTargetTone).
         long tid = targeted != null ? Try(() => (long)targeted.Id, -1L) : -1;
         bool matters = TickTargetTone(targeted, tid, p, now);
+        if (BossHeld(tid, targeted != null && Try(() => targeted.Rarity, MonsterRarity.White) == MonsterRarity.Unique, now) && CrosshairBeep && BossTargetBlip && !TargetTone)
+            _audio.Play("crosshair held", Synth.HeldBlip, EnemyVolume?.Invoke() ?? 0.7f);
         if (tid != _targetId)
         {
             _targetId = tid;
