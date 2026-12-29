@@ -765,6 +765,10 @@ public partial class PoE1AccessCore : BaseSettingsPlugin<PoE1AccessSettings>
     }
 
     // Life, mana and energy shield, as percentages.
+    /// <summary>What is left of life or mana for you to use, without what your skills reserve: Blood
+    /// and Sand reserves 10 percent, and nothing said why mana stayed at 90 percent (29 Dec 2026).</summary>
+    internal static int Usable(int max, int flat, int percent) => Math.Max(0, max - flat - (int)Math.Ceiling(max * percent / 100.0));
+
     private void SayStatus()
     {
         var life = GetComp<ExileCore.PoEMemory.Components.Life>(GameController.Player);
@@ -774,11 +778,14 @@ public partial class PoE1AccessCore : BaseSettingsPlugin<PoE1AccessSettings>
         var parts = new List<string>();
         // In a fight only what it needs, your life first (Fight.cs).
         bool fight = _nav != null && _nav.InDanger;
+        int lifeMax = Usable(life.MaxHP, life.ReservedFlatHP, life.ReservedPercentHP), manaMax = Usable(life.MaxMana, life.ReservedFlatMana, life.ReservedPercentMana);
         int lifePct = Pct(life.CurHP, life.MaxHP), manaPct = Pct(life.CurMana, life.MaxMana);
+        int lifeHeld = Pct(life.MaxHP - lifeMax, life.MaxHP), manaHeld = Pct(life.MaxMana - manaMax, life.MaxMana);
+        string Held(int held) => held > 0 && !fight ? T($", {held} percent reserved by skills", $", {held} por ciento reservado por habilidades") : "";
         parts.AddRange(new[]
         {
-            T($"Life {lifePct} percent", $"Vida {lifePct} por ciento"),
-            T($"Mana {manaPct} percent", $"Maná {manaPct} por ciento"),
+            T($"Life {lifePct} percent", $"Vida {lifePct} por ciento") + Held(lifeHeld),
+            T($"Mana {manaPct} percent", $"Maná {manaPct} por ciento") + Held(manaHeld),
         });
         if (life.MaxES > 0)
         {

@@ -110,7 +110,9 @@ internal sealed partial class Navigator
         if (_instance == null) yield break;
         foreach (var kv in _instance.Places)
         {
-            if (kv.Value.Cat != cat || listed.Contains(kv.Key)) continue;
+            // Kept as a trial's by an older version, in an area without one: a door or its switch.
+            Cat kept = kv.Value.Cat == Cat.Trial && !TrialPlace ? Cat.Doors : kv.Value.Cat;
+            if (kept != cat || listed.Contains(kv.Key)) continue;
             yield return new ScanItem { Pos = kv.Value.Pos, Label = kv.Value.Label, Cat = cat };
         }
     }

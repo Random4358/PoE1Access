@@ -89,6 +89,19 @@ internal sealed partial class Navigator
         return T("Trap", "Trampa");
     }
 
+    /// <summary>A secret door (HiddenDoor_...) still shut looks like the wall around it: not listed or
+    /// named until it opens, unless the game marks it on the minimap. Its switches can be seen.</summary>
+    internal static bool SecretDoorShut(Entity e)
+    {
+        string path = Try(() => e.Path, "") ?? "";
+        if (path.IndexOf("/HiddenDoor_", StringComparison.OrdinalIgnoreCase) < 0 || LabObject(e) != LabKind.Door || IsOpenDoor(e)) return false;
+        return !Try(() => { var mi = e.GetComponent<MinimapIcon>(); return mi != null && mi.Address != 0 && mi.IsVisible && !mi.IsHide; }, false);
+    }
+
+    /// <summary>Whether an area is a trial's or the Labyrinth's, from its id, name and the game's table.</summary>
+    internal static bool IsTrialPlace(string id, string name, List<Trials.Trial> table) =>
+        Trials.Of(table ?? new List<Trials.Trial>(), id) != null || (id ?? "").IndexOf("Labyrinth", StringComparison.OrdinalIgnoreCase) >= 0 || IsLabChamber(name);
+
     private static bool IsOpenDoor(Entity e)
     {
         var block = Try(() => e.GetComponent<TriggerableBlockage>(), null);
@@ -164,6 +177,8 @@ internal sealed partial class Navigator
     /// <summary>True once a trap or a trial's plaque has been seen in this area.</summary>
     public bool TrialHere { get; private set; }
 
+    private int _trialPlaceTries;
+    private readonly HashSet<long> _secretShut = new HashSet<long>();
     private readonly Dictionary<long, string> _stateLogged = new Dictionary<long, string>();
 
     private void TickLabyrinth(long now)
@@ -171,7 +186,15 @@ internal sealed partial class Navigator
         if (now < _nextLabLogMs) return;
         _nextLabLogMs = now + 1000;
         long area = Try(() => (long)_gc.Area.CurrentArea.Hash, 0L);
-        if (area != _labLogArea) { _labLogArea = area; _labLogged.Clear(); _stateLogged.Clear(); TrialHere = false; TrialArea = false; }
+        if (area != _labLogArea) { _labLogArea = area; _labLogged.Clear(); _stateLogged.Clear(); TrialHere = false; TrialArea = false; _trialPlaceTries = 0; _secretShut.Clear(); }
+        // The table may not be read yet just after arriving: asked again for a few seconds.
+        if (_trialPlaceTries < 8)
+        {
+            if (_trialPlaceTries++ == 0) TrialPlace = false;
+            if (!TrialPlace)
+                TrialPlace = Try(() => IsTrialPlace(_gc.IngameState.Data.CurrentArea?.Id, _gc.IngameState.Data.CurrentArea?.Name,
+                    Trials.All(_gc.Files, _gc.IngameState.ServerData)), false);
+        }
         foreach (Entity e in Entities())
         {
             // Doors and levers: each change of their state is logged, to check what is read.
@@ -185,12 +208,27 @@ internal sealed partial class Navigator
                 if (!_stateLogged.TryGetValue(sid, out string was) || was != now2)
                 {
                     _stateLogged[sid] = now2;
+                    // A secret door that opens while you are near: a switch did it, and nothing said so.
+                    if ((Try(() => e.Path, "") ?? "").IndexOf("/HiddenDoor_", StringComparison.OrdinalIgnoreCase) >= 0 && LabObject(e) == LabKind.Door)
+                    {
+                        bool open = IsOpenDoor(e);
+                        if (!open) _secretShut.Add(sid);
+                        else if (_secretShut.Remove(sid))
+                        {
+                            var me = PlayerGrid();
+                            var at = Try(() => e.GridPosNum, me);
+                            if ((at - me).Length() < 100f)
+                                Tell(PoE1Access.News.Places, T($"A hidden door opened, {DirName(ScreenDir(me, at))}", $"Se ha abierto una puerta oculta, {DirName(ScreenDir(me, at))}"), false, false);
+                        }
+                    }
                     PluginLog.Write("Object state: " + Try(() => e.RenderName, "") + " (" + Try(() => e.Path, "") + ")" + now2);
                 }
             }
             LabKind kind = LabObject(e);
             if (kind == LabKind.None) continue;
-            if (kind == LabKind.Trap || kind == LabKind.Plaque || kind == LabKind.Door) TrialHere = TrialArea = true;
+            if (kind == LabKind.Plaque) TrialPlace = true;
+            if (kind == LabKind.Trap || kind == LabKind.Plaque || kind == LabKind.Door && TrialPlace) TrialArea = true;   // its traps are watched
+            if (TrialArea && TrialPlace) TrialHere = true;
             string path = Try(() => e.Path, "") ?? "";
             if (_labLogged.Count > 300 || !_labLogged.Add(path)) continue;
             string states = "";

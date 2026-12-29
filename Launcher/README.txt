@@ -260,7 +260,9 @@ Every trap's changes are logged ("Trap state: ..."), so the first runs through t
 which trap does what. A trial's door, its levers and keys, any Locked Door in it and its plaque have a
 scanner kind of their own, Trial of Ascendancy, and stay listed for the visit once seen, with
 their state ("Lever, not pulled", "Locked Door, locked, a lever opens it"); unexplored ground
-that holds the trial says "leads to the Trial of Ascendancy". Every other door is under Doors.
+that holds the trial says "leads to the Trial of Ascendancy". Every other door is under Doors,
+with the switches that open some of them. A hidden door is not listed until it opens; then the mod
+says so ("A hidden door opened, up left").
 Diaries, letters and other pieces of lore are not characters: they have a scanner kind of
 their own, Lore, stay listed after you read them, and sound like a page turning and a gentle
 bell instead of an NPC's tap.
@@ -295,6 +297,7 @@ In game (controller, L3 = left stick click / keyboard):
   the area's description (its size, how open it is, where you
   are in it, its waypoint and where it leads; also said the first time you enter an area)
   and how much of it you have explored ("explored 75 percent"; also said on coming back to an area)
+  Mana or life that your skills reserve is said with it ("Mana 90 percent, 10 percent reserved by skills")
 - On the character sheet, hold L3 + right stick: up and down for each stat, left and right for
   each section
 - In the skills panel, hold L3 + right stick: left and right for each skill on your skill bar,

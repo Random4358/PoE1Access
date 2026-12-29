@@ -1285,6 +1285,11 @@ internal sealed partial class Navigator
     /// <summary>Whether this area has a trial (set by TickLabyrinth; read by Category, which is static).</summary>
     public static bool TrialArea;
 
+    /// <summary>Whether this area is a trial's or the Labyrinth's by the game's own table (or its
+    /// plaque is here). The Labyrinth's doors and switches are used elsewhere too: The Upper Prison
+    /// has a secret door with switches and no trial (29 Dec 2026). There they are under Doors.</summary>
+    public static bool TrialPlace;
+
     private static string CatName(Cat c) => c switch
     {
         Cat.Quest => T("Quest", "Misión"),
@@ -1425,7 +1430,7 @@ internal sealed partial class Navigator
             var lk = LabObject(e);
             // The Locked Door in the way is not one of the labyrinth's own objects, but belongs with them.
             bool lockedDoor = (Try(() => e.RenderName, "") ?? "").IndexOf("Locked Door", StringComparison.OrdinalIgnoreCase) >= 0;
-            if (lk == LabKind.Door || lk == LabKind.Plaque || lk == LabKind.Lever || lockedDoor)
+            if (TrialPlace && !SecretDoorShut(e) && (lk == LabKind.Door || lk == LabKind.Plaque || lk == LabKind.Lever || lockedDoor))
             {
                 long tid = Try(() => (long)e.Id, 0L);
                 Vector2 tg = Try(() => e.GridPosNum, Vector2.Zero);
@@ -1605,10 +1610,12 @@ internal sealed partial class Navigator
             case LabKind.Trap: return Cat.Traps;
             // The trial's way: its door ("Trial of Ascendancy"), levers, keys and plaque.
             case LabKind.Plaque:
+                return Cat.Trial;
             case LabKind.Lever:
             case LabKind.Key:
             case LabKind.Door:
-                return Cat.Trial;
+                if (SecretDoorShut(e)) return Cat.None;
+                return TrialPlace ? Cat.Trial : Cat.Doors;
             case LabKind.Darkshrine:
             case LabKind.Font:
                 return Cat.Objects;
@@ -1641,7 +1648,7 @@ internal sealed partial class Navigator
                 return Cat.Objects;
             case EntityType.Door:
                 // A trial's Locked Door belongs with the trial; other doors are doors.
-                return TrialArea && (Try(() => e.RenderName, "") ?? "").IndexOf("Locked", StringComparison.OrdinalIgnoreCase) >= 0 ? Cat.Trial : Cat.Doors;
+                return TrialPlace && (Try(() => e.RenderName, "") ?? "").IndexOf("Locked", StringComparison.OrdinalIgnoreCase) >= 0 ? Cat.Trial : Cat.Doors;
             case EntityType.DoorSwitch:
                 return Cat.Doors;
             case EntityType.QuestObject:
@@ -1813,7 +1820,7 @@ internal sealed partial class Navigator
         // A trial's door or plaque standing on ground you have not seen: "leads to the Trial of
         // Ascendancy", as for exits and your quest (asked for 29 Nov 2026).
         var newTrial = new List<int>();
-        var trialPlaces = Entities().Where(e => LabObject(e) is LabKind.Door or LabKind.Plaque).Select(e => Try(() => e.GridPosNum, Vector2.Zero))
+        var trialPlaces = Entities().Where(e => TrialPlace && !SecretDoorShut(e) && (LabObject(e) is LabKind.Door or LabKind.Plaque)).Select(e => Try(() => e.GridPosNum, Vector2.Zero))
             .Concat(_trialSpots.Values.Select(v => v.Pos)).ToList();
         foreach (Vector2 tp in trialPlaces)
         {
