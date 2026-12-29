@@ -18,12 +18,14 @@ internal sealed partial class Navigator
     private string _doorHint = "";
 
     /// <summary>The ground a door leads to, seen from where you stand: how large, how much of it is
-    /// unseen, and which of the places given are on it. Null when there is another way round.</summary>
+    /// unseen, and which of the places given are on it. Null when there is another way round;
+    /// size 0 when the door is in a part you cannot walk to from here.</summary>
     internal static (int Size, int Unseen, bool[] Has)? BeyondDoor(int[][] grid, bool[] seen, int w, int h, int minPass, Vector2 door, Vector2 from, IReadOnlyList<Vector2> places)
     {
         bool Pass(int x, int y) => y >= 0 && y < h && x >= 0 && x < w && grid[y] != null && x < grid[y].Length && grid[y][x] >= minPass;
         int dx = (int)door.X, dy = (int)door.Y;
         var side = new byte[w * h];
+        bool apart = false;
         var queue = new Queue<int>();
         foreach (int r in new[] { 6, 9, 12, 16 })
         {
@@ -60,6 +62,14 @@ internal sealed partial class Navigator
             if (best < 0) return null;
             Flood(best % w, best / w, 1);
 
+            // A door in a part of the area you cannot walk to from here (the prison's cells, seen from
+            // The Warden's Quarters) has no side of yours: everything there would count as beyond it.
+            bool mine = false;
+            for (int y = dy - r - 3; y <= dy + r + 3 && !mine; y++)
+                for (int x = dx - r - 3; x <= dx + r + 3 && !mine; x++)
+                    mine = Free(x, y) && side[y * w + x] == 1;
+            if (!mine) { apart = true; continue; }
+
             // Ground just outside the door that you cannot reach: beyond it.
             int total = 0, dark = 0;
             for (int y = dy - r - 3; y <= dy + r + 3; y++)
@@ -81,7 +91,7 @@ internal sealed partial class Navigator
             }
             return (total, dark, places.Select(On).ToArray());
         }
-        return null;
+        return apart ? (0, 0, new bool[places.Count]) : null;
     }
 
     /// <summary>", leads to The Lower Prison, unexplored beyond"; "" for anything but a door.</summary>
@@ -117,6 +127,7 @@ internal sealed partial class Navigator
             return T(", there is another way round", ", hay otro camino") + (dark >= RevealDisc / 4 ? T(", unexplored ground near it", ", terreno sin explorar cerca") : "");
         }
         var (size, unseen, has) = beyond.Value;
+        if (size == 0) return "";
         string text = "";
         var names = places.Take(known).Where((_, i) => has[i]).Select(k => k.Name).Distinct().Take(3).ToList();
         if (names.Count > 0) { string to = JoinAnd(names); text += T($", leads to {to}", $", lleva a {to}"); }

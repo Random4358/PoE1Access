@@ -12,7 +12,7 @@ public enum News { StatusBegins, StatusEnds, LifeAndMana, BossLife, EnemyNames, 
 //   1 cuts in when urgent: cuts in only when it matters now (life under half, a boss at 30 percent
 //     or defeated, the enemy you aim at, a rare or unique coming into view), else waits.
 //   2 cuts in: stops what is being said.
-//   3 cuts in and cannot be cut off: other speech queues behind it for 1.5 s. What you ask for
+//   3 cuts in and cannot be cut off: other speech queues behind it while it is said. What you ask for
 //     yourself with the controller still cuts in.
 // "Speech priority" in the mod menu sets each one.
 public partial class PoE1AccessCore
@@ -43,6 +43,9 @@ public partial class PoE1AccessCore
         _ => T("cuts in and cannot be cut off", "interrumpe y no se puede cortar"),
     };
 
+    /// <summary>How long a line that cannot be cut off is held: about as long as it takes to say.</summary>
+    internal static int HoldMs(string text) => Math.Min(4000, Math.Max(1500, (text ?? "").Length * 65));
+
     /// <summary>Says news of one kind at its chosen priority; `urgent` is when it matters now.</summary>
     private void SayNews(News kind, string text, bool urgent)
     {
@@ -53,6 +56,7 @@ public partial class PoE1AccessCore
         long now = _clock.ElapsedMilliseconds;
         if (now < _holdUntilMs) interrupt = false;   // a line that cannot be cut off is being said
         Say(text, interrupt);
-        if (level == 3) _holdUntilMs = now + 1500;
+        // Behind a line already held, its own time comes after that one.
+        if (level == 3) _holdUntilMs = Math.Min(now + 6000, (interrupt ? now : Math.Max(now, _holdUntilMs)) + HoldMs(text));
     }
 }

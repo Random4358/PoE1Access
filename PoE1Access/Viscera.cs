@@ -54,7 +54,7 @@ internal sealed partial class Navigator
             if (name == "WorldItem") { _visceraSaid.Remove(id); continue; }   // not read yet: next look
             string dir = dist < 2.5f ? T("here", "aquí") : DirName(ScreenDir(p, g)) + ", " + (int)Math.Round(dist);
             PluginLog.Write("Viscera on the ground: " + name);
-            Tell(PoE1Access.News.BossLife, T($"Dropped: {name}, {dir}", $"Ha caído: {name}, {dir}"), true, false);
+            Tell(PoE1Access.News.Arrivals, T($"Dropped: {name}, {dir}", $"Ha caído: {name}, {dir}"), true, false);
             if (!_nearby.TryGetValue(id, out var st)) _nearby[id] = st = new NearbyState();
             st.Said = true;
             st.SaidAtMs = now;

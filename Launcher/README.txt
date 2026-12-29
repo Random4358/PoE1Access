@@ -418,11 +418,11 @@ SPEECH PRIORITY
 
 "Speech priority" in the mod menu sets, for each kind of news the mod says by itself, whether it
 waits its turn, cuts in when urgent, cuts in, or cuts in and cannot be cut off (other news waits
-1.5 seconds behind it): harmful states beginning (cannot be cut off) and ending (cuts in), low
+until it has been said): harmful states beginning (cannot be cut off) and ending (cuts in), low
 life and mana (urgent under half life), a boss's life (urgent at 30 percent and when defeated),
 enemy names (urgent for the one you aim at and for rares and bosses), quest route, things you
-walk up to, changes in your bag, charges (these wait), arriving with the guide (cannot be cut
-off) and level up (cuts in). What you ask for with the controller always cuts in.
+walk up to, changes in your bag, charges (these wait), arriving with the guide, a new
+exit, a hidden door opening and a dropped Viscera (cannot be cut off) and level up (cuts in). What you ask for with the controller always cuts in.
 
 CURRENCY AND VENDOR PRICES
 Vendors price items in currency items (scrolls, orbs and shards), not gold. Gold pays for

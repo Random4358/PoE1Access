@@ -1465,7 +1465,9 @@ internal sealed partial class Navigator
         _instance.Dirty = true;
         if (now - _areaSinceMs < 6000 && (g - p).Length() < 40f) return;
         string way = DirName(ScreenDir(p, g));
-        Tell(PoE1Access.News.Places, T($"New exit: {name}, {way}", $"Salida nueva: {name}, {way}"), false, false);
+        // As arriving is said, not to be cut off: "No longer cursed" cut it off after a tenth of a
+        // second (29 Dec 2026).
+        Tell(PoE1Access.News.Arrivals, T($"New exit: {name}, {way}", $"Salida nueva: {name}, {way}"), false, false);
     }
 
     private static Vector2 PosOf(ScanItem s)

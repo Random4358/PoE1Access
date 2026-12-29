@@ -218,7 +218,7 @@ internal sealed partial class Navigator
                             var me = PlayerGrid();
                             var at = Try(() => e.GridPosNum, me);
                             if ((at - me).Length() < 100f)
-                                Tell(PoE1Access.News.Places, T($"A hidden door opened, {DirName(ScreenDir(me, at))}", $"Se ha abierto una puerta oculta, {DirName(ScreenDir(me, at))}"), false, false);
+                                Tell(PoE1Access.News.Arrivals, T($"A hidden door opened, {DirName(ScreenDir(me, at))}", $"Se ha abierto una puerta oculta, {DirName(ScreenDir(me, at))}"), false, false);
                         }
                     }
                     PluginLog.Write("Object state: " + Try(() => e.RenderName, "") + " (" + Try(() => e.Path, "") + ")" + now2);

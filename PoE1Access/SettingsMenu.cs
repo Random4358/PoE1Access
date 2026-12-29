@@ -164,7 +164,7 @@ public partial class PoE1AccessCore
                 P(T("Speech: quest route", "Voz: ruta de misión"), News.Quest),
                 P(T("Speech: things you walk up to", "Voz: lo que tienes cerca al acercarte"), News.Places),
                 P(T("Speech: changes in your bag", "Voz: cambios en tu bolsa"), News.Bag),
-                P(T("Speech: arriving with the guide", "Voz: llegar con la guía"), News.Arrivals),
+                P(T("Speech: arriving, new exits, Viscera", "Voz: llegadas, salidas nuevas, vísceras"), News.Arrivals),
                 P(T("Speech: charges", "Voz: cargas"), News.Charges),
                 P(T("Speech: level up", "Voz: subida de nivel"), News.LevelUp),
             },
