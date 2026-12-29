@@ -127,10 +127,10 @@ public partial class PoE1AccessCore
     {
         if (now < _nextDevicePollMs) return;
         _nextDevicePollMs = now + 300;
-        var ui = Try(() => GameController.IngameState.IngameUi, null);
-        var win = Try(() => ui?.MapDeviceWindow, null);
-        if (win == null || !Try(() => win.IsVisible, false)) { _deviceSig = ""; return; }
-        var items = Try(() => win.Items?.Select(i => Try(() => i.Item, null)).Where(i => i != null && i.Address != 0).ToList(), null) ?? new List<Entity>();
+        // The device's window by its activate button (OpenWindows.cs).
+        var win = WindowSaying(t => t.StartsWith("activate", StringComparison.OrdinalIgnoreCase) || t.EndsWith("activate", StringComparison.OrdinalIgnoreCase));
+        if (win == null) { _deviceSig = ""; return; }
+        var items = win.Items;
         var names = new List<string>();
         foreach (var it in items.Where(IsMapItem)) { int t = MapTier(it); names.Add(ItemTitle(it) + (t > 0 ? T($", tier {t}", $", nivel {t}") : "")); }
         // Threads and the rest, counted by name.

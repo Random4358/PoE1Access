@@ -208,6 +208,9 @@ public partial class PoE1AccessCore
         foreach (string t in fresh)
         {
             if (_lastFocusText.Length > 0 && t == _lastFocusText) continue;
+            // The terms of use and the account windows have their own reader; only a short message
+            // of theirs ("You have typed an invalid activation code.") is said here.
+            if (_accountOpen == "terms" || _accountOpen.Length > 0 && (t.Length > 200 || AccountWindows.Any(w => w.All.Any(g => SaysWord(t, g))))) continue;
             // The name and class screens' own lines are said by their reader.
             if (t == _classScreenLine || t.StartsWith("Enter the name", StringComparison.OrdinalIgnoreCase)) continue;
             // Nor what was just said some other way (a class's story, a focused line).

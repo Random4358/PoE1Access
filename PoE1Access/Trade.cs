@@ -29,7 +29,20 @@ public partial class PoE1AccessCore
     private bool TradeOpen => _tradeOpen.Count > 0;
 
     private bool TradeShown(Element e) =>
-        e != null && e.Address != 0 && Try(() => UiText.Visible(Mem, e), false);
+        e != null && e.Address != 0 && Try(() => UiText.Visible(Mem, e) && ReachesRoot(e), false);
+
+    // ExileApi's addresses for these windows are for another version of the game: the market
+    // search's led to other memory whose bits read as "shown", so it counted as open in town
+    // (29 Dec 2026). A real window's parents lead to the interface's root.
+    private bool ReachesRoot(Element e)
+    {
+        for (int up = 0; up < 40 && e != null && e.Address != 0; up++)
+        {
+            if (UiText.IsRoot(Mem, e)) return true;
+            e = UiText.ParentOf(Mem, e);
+        }
+        return false;
+    }
 
     private IngameUIElements TradeUi() => Try(() => GameController.IngameState.IngameUi, null);
 

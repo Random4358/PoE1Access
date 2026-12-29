@@ -1499,6 +1499,9 @@ public partial class PoE1AccessCore : BaseSettingsPlugin<PoE1AccessSettings>
             else return;   // nothing else is read until the screen is announced
         }
 
+        // Terms of use, creating or linking an account, unlocking one (AccountScreens.cs): before
+        // the readers below, so a password box is known before anything reads it.
+        Guard("account screens", () => PollAccountScreens(now));
         if (_charListPendingMs != 0) Guard("character list", () => AnnounceCharacterList(now));
         Guard("screen title", () => PollScreenTitle(now));
         Guard("class outline", () => PollClassOutline(now));
@@ -2144,6 +2147,9 @@ public partial class PoE1AccessCore : BaseSettingsPlugin<PoE1AccessSettings>
     // text is used as the label.
     private string DescribeFocused(Element e)
     {
+        // A password box says only that it is one.
+        if (Try(() => UiText.IsPassword(Mem, e) || UiText.Secret.Count > 0 && (e.Children?.Any(k => UiText.Secret.Contains(k.Address)) ?? false), false))
+            return T("Password box", "Cuadro de contraseña");
         // A character entry: all of it ("rioggggv, Level 3 Templar, Standard League").
         if (UiText.Read(Mem, e, 0x338 + UiText.Shift).Length > 0)
         {

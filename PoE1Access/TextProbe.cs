@@ -417,11 +417,11 @@ internal static class TextProbe
 
     // Reads an MSVC std::wstring at offset o of the buffer: [0..16) inline chars or pointer,
     // [16..24) length in chars, [24..32) capacity. Returns clean text or null.
-    internal static string TryString(IMemory mem, byte[] b, int o, bool numbersOk = false)
+    internal static string TryString(IMemory mem, byte[] b, int o, bool numbersOk = false, int maxChars = MaxChars)
     {
         long len = BitConverter.ToInt64(b, o + 16);
         long cap = BitConverter.ToInt64(b, o + 24);
-        if (len < 1 || len > MaxChars || cap < len || cap > 1_000_000) return null;
+        if (len < 1 || len > maxChars || cap < len || cap > 1_000_000) return null;
 
         string s;
         if (cap <= 7)

@@ -31,7 +31,9 @@ public partial class PoE1AccessCore
                                    "Consejo: esta es tu guarida, segura como una ciudad. Lo que puedes usar está en Objetos del entorno en el escáner; sus decoraciones se omiten. Más en el tutorial, Mecánicas del juego."));
     }
 
-    private bool BenchOpen() => Try(() => GameController.IngameState.IngameUi.CraftBench?.IsVisible ?? false, false);
+    private bool BenchOpen() => 
+        // The bench's window by its craft button (ExileApi's CraftBench leads nowhere, OpenWindows.cs).
+        WindowSaying(t => t.StartsWith("craft", StringComparison.OrdinalIgnoreCase) || t.EndsWith("craft", StringComparison.OrdinalIgnoreCase)) != null;
 
     /// <summary>The crafting bench option at a selection: "Cost: 1 Orb of Transmutation, you have 3", or "".</summary>
     private string BenchCost(Element e)

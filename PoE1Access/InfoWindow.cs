@@ -46,7 +46,7 @@ public partial class PoE1AccessCore
                                          Dictionary<long, (bool Flag, int Sel, bool Lit)> prevState)
     {
         var read = new HashSet<long>();
-        if (string.IsNullOrEmpty(_preGameState) || texts.Count < 4) return read;
+        if (string.IsNullOrEmpty(_preGameState) || texts.Count < 4 || _accountOpen.Length > 0) return read;   // (AccountScreens.cs)
 
         // The layer: the first two steps of the path ("root/5"), which must be new.
         static string Layer(string p) { var s = p.Split('/'); return s.Length >= 2 ? s[0] + "/" + s[1] : p; }

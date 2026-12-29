@@ -809,7 +809,9 @@ internal static class Program
                      .Concat(Process.GetProcessesByName("PoE1AccessReader").Where(p => Ours(p, reader)))
                      .Concat(Process.GetProcessesByName(Path.GetFileNameWithoutExtension(self)).Where(p => p.Id != me && Ours(p, Root))))
         {
-            try { p.Kill(true); p.WaitForExit(5000); stopped++; Log("Stopped " + p.ProcessName + " (" + p.Id + ")"); }
+            // Only itself, not what it started: started from Steam, the launcher has started the game,
+            // and stopping its whole tree closed the game with it (29 Dec 2026).
+            try { p.Kill(false); p.WaitForExit(5000); stopped++; Log("Stopped " + p.ProcessName + " (" + p.Id + ")"); }
             catch (Exception ex) { Log("Could not stop " + p.ProcessName + ": " + ex.Message); }
         }
         Log("Stop: " + stopped + " processes stopped");

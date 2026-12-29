@@ -66,17 +66,31 @@ public partial class PoE1AccessCore
         var server = GetServerData();
         if (server != null) foreach (var s in Slots(server, InventorySlotE.MainInventory1)) Add(s.Item);
         stashCounted = false;
-        var stash = Try(() => GameController.IngameState.IngameUi.StashElement, null);
-        if (stash != null && Try(() => stash.IsVisible, false))
+        // The open stash tab: the items shown in the stash's window (OpenWindows.cs).
+        Element stash = _openPanels != null && _openPanels.Any(t => IsGameWord(t, StashTitle)) ? _visiblePanels?.FirstOrDefault(p => IsGameWord(p.Title, StashTitle)).E : null;
+        if (stash != null)
         {
-            var items = Try(() => stash.VisibleStash?.VisibleInventoryItems?.ToList(), null);
-            if (items != null)
+            // The window is the stash's title's own, whichever of the two holds the other.
+            var window = OpenWindows().FirstOrDefault(w => w.E.Address == stash.Address || Within(stash, w.E.Address) || Within(w.E, stash.Address));
+            var bag = new HashSet<long>(server == null ? new List<long>() : Slots(server, InventorySlotE.MainInventory1).Select(s => s.Item.Address));
+            if (window != null)
             {
                 stashCounted = true;
-                foreach (var it in items) Add(Try(() => it.Item, null));
+                foreach (var it in window.Items.Where(i => !bag.Contains(i.Address))) Add(it);
             }
         }
         return held;
+    }
+
+    /// <summary>The element lies somewhere inside the one at `parent`.</summary>
+    private bool Within(Element e, long parent)
+    {
+        for (int up = 0; up < 20 && e != null && e.Address != 0; up++)
+        {
+            e = UiText.ParentOf(Mem, e);
+            if (e != null && e.Address == parent) return true;
+        }
+        return false;
     }
 
     private void SayCurrency()
@@ -310,23 +324,34 @@ public partial class PoE1AccessCore
 
     private long _nextOfferPollMs;
     private string _offerSig = "";
+    private bool _sellLogged;
+    private static readonly GameWord SellTitle = new("Sell", "SellWindowTitle");
 
     private void PollSellOffer(long now)
     {
         if (now < _nextOfferPollMs) return;
         _nextOfferPollMs = now + 300;
-        var ui = Try(() => GameController.IngameState.IngameUi, null);
-        var sell = Try(() => ui?.SellWindow, null);
-        if (sell == null || !Try(() => sell.IsVisible, false)) sell = Try(() => ui?.SellWindowHideout, null);
-        if (sell == null || !Try(() => sell.IsVisible, false)) { _offerSig = ""; return; }
-        var items = Try(() => sell.OtherOfferItems?.ToList(), null);
-        if (items == null) return;
-        var names = items.Select(i => Try(() => i.Item, null)).Where(i => i != null && i.Address != 0).Select(i => ItemTitle(i)).Where(n => n.Length > 0).ToList();
+        // The window titled "Sell" (OpenWindows.cs). What you put in stays marked in your bag; an
+        // item of the bag that is shown in the window all the same is yours, not the vendor's.
+        var sell = WindowSaying(t => SaysWord(t, SellTitle));
+        if (sell == null) { _offerSig = ""; return; }
+        var server = GetServerData();
+        var mine = new HashSet<long>(server == null ? new List<long>() : Slots(server, InventorySlotE.MainInventory1).Select(s => s.Item.Address));
+        var names = sell.Items.Where(i => !mine.Contains(i.Address)).GroupBy(i => ItemTitle(i, false))
+            .Where(g => g.Key.Length > 0)
+            .Select(g => (Count: g.Sum(i => Math.Max(1, Try(() => GetComp<StackComp>(i)?.Size ?? 1, 1))), g.Key))
+            .Select(g => g.Count > 1 ? g.Count + " " + g.Key : g.Key).ToList();
+        if (!_sellLogged)
+        {
+            _sellLogged = true;
+            PluginLog.Write("Sell window at " + sell.Path + ": " + sell.Items.Count + " items, texts " + string.Join(" | ", sell.Texts.Take(20)));
+        }
         string sig = string.Join("|", names);
         if (sig == _offerSig) return;
         bool first = _offerSig.Length == 0 && names.Count == 0;
         _offerSig = sig;
         if (first) return;
+        PluginLog.Write("Vendor's offer: " + (sig.Length > 0 ? sig : "nothing") + " (" + sell.Items.Count + " items in the window)");
         Say(names.Count > 0 ? T($"Vendor offers: {string.Join(". ", names)}", $"El vendedor ofrece: {string.Join(". ", names)}")
                             : T("Vendor offers nothing", "El vendedor no ofrece nada"), false);
     }

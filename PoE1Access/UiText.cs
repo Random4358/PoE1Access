@@ -193,14 +193,35 @@ internal static class UiText
     public static string Text(IMemory mem, Element e)
     {
         string t = Read(mem, e, TextOffset);
-        if (t.Length == 0) return t;
+        return t.Length == 0 || IsPassword(mem, e) ? "" : t;
+    }
+
+    /// <summary>The same, whole, however long: a document (the terms of use) is one text of many
+    /// thousands of characters, and Read gives "" above 2000.</summary>
+    public static string LongText(IMemory mem, Element e)
+    {
+        try
+        {
+            if (mem == null || e == null || e.Address == 0) return "";
+            string t = TextProbe.TryString(mem, mem.ReadBytes(e.Address + TextOffset, 32), 0, true, 400_000) ?? "";
+            return t.Length == 0 || IsPassword(mem, e) ? "" : t;
+        }
+        catch { return ""; }
+    }
+
+    /// <summary>Password boxes without a name that says so, found by their hint (AccountScreens.cs).</summary>
+    public static readonly System.Collections.Generic.HashSet<long> Secret = new();
+
+    /// <summary>The element is, or lies in, a password box.</summary>
+    public static bool IsPassword(IMemory mem, Element e)
+    {
         Element cur = e;
         for (int up = 0; up <= 3 && cur != null && cur.Address != 0; up++)
         {
-            if (Name(mem, cur).IndexOf("password", System.StringComparison.OrdinalIgnoreCase) >= 0) return "";
+            if (Secret.Contains(cur.Address) || Name(mem, cur).IndexOf("password", System.StringComparison.OrdinalIgnoreCase) >= 0) return true;
             try { cur = ParentOf(mem, cur); } catch { break; }
         }
-        return t;
+        return false;
     }
     /// <summary>The element shows "+" alone, as between two buttons pressed together; Text reads it as "".</summary>
     public static bool IsPlus(IMemory mem, Element e)

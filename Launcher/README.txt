@@ -109,6 +109,15 @@ GETTING STARTED
 
 When you close the game, the mod closes too.
 
+NEW PLAYERS: THE TERMS OF USE AND YOUR ACCOUNT
+The windows a new account meets before the login screen's end are read: the terms of use, creating
+or linking an account, and unlocking one. Each says its title, its explanation and its buttons.
+- The terms are read in parts: tap L3 for the next, double tap for the previous. Moving to a
+  button keeps your place.
+- A box to type in is said by its label. A password is never spoken nor written to the log.
+These windows were tried with copies only, not in the game yet. If one is silent, please send the
+log (IF SOMETHING FAILS, below).
+
 STARTING WITH THE GAME FROM STEAM
 The mod can start by itself whenever you start Path of Exile from Steam, so you do not need to
 start PoE1Access.exe first. The first time you start PoE1Access.exe, it asks whether to copy
@@ -361,14 +370,14 @@ passive refunds and the Currency Exchange.
 - Double tap L3 in play: your gold, with the rest of your status.
 - In any window, hold L3 + right stick down: your gold, then every currency in your bag and in
   the open stash tab, by name and count (CurrencyHotkey in Exile API's menu, no key by default).
+  The stash tab's part is not tested in the game yet.
 - At a vendor, an item's price is said right after its name, with how many of that currency you
   have ("Price: 1 Orb of Transmutation, you have 3"). To hear it again: hold L3 and push the
   right stick up.
-- In the sell window, what the vendor offers is said as it changes ("Vendor offers: ...").
+- In the sell window, what the vendor offers is said as it changes ("Vendor offers: ..."). Not
+  tested in the game yet.
 - A flask is read in the game's own words: what it does ("Recovers 360 Life over 3.50 Seconds"),
-  what a use takes, the uses left, and its other lines. Checked in a shop; your own flasks are
-  not tested in the game yet.
-What the vendor offers when you sell is not tested in the game yet.
+  what a use takes, the uses left, and its other lines.
 
 TRADE: THE CURRENCY EXCHANGE, THE MARKET AND THE MERCHANT
 Not tested in the game yet. Each trade window is written to the log as it opens ("Trade panel
