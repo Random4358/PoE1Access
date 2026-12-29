@@ -554,6 +554,7 @@
  "On an item in your bag, {0} puts it in the sale and {1} takes it out. {2} sells everything you put in": "在背包的物品上，按 {0} 放入出售，按 {1} 取出。按 {2} 賣出你放入的所有物品",
  "On the character sheet and in the skills panel, hold L3 and use the right stick to go through each stat or skill.": "在角色面板和技能面板中，按住 L3 並使用右搖桿瀏覽每項屬性或技能。",
  "On the way to {0}. Next to allocate: {1}": "前往 {0} 的路上。下一個配置：{1}",
+ "On {0}, {1}": "前進{0}，{1}",
  "Once any of your characters has finished the campaign, Quest route says the way through the areas to the one your quest names, as the world map shows it: Quest route: the Coast, then the Tidal Island. Exits you have found on that way say so. Where things are inside an area is still yours to find.": "你的任何角色完成戰役後，「任務路線」就會依世界地圖所示，說明通往你任務所指區域的路徑：任務路線：海岸，然後是潮汐島。你在那條路上找到的出口會這麼說明。區域內事物的位置仍需你自己尋找。",
  "Only passives next to ones you have can be allocated. The mod reads each passive you move to, and the finder on the D-pad leads you to keystones, notables and the like. Nothing is allocated for you.": "只有與你已有天賦相鄰的天賦才能配置。模組會讀出你移動到的每個天賦，方向鍵上的搜尋功能會帶你找到基石、核心天賦等。不會自動為你配置任何東西。",
  "Open it with the game's button: each tab is said as you switch to it. Items in a tab are read like the bag's as you move to them.": "用遊戲的按鈕開啟：切換到每個分頁時都會讀出。分頁中的物品在你移動到它們時，像背包一樣被讀出。",

@@ -554,6 +554,7 @@
  "On an item in your bag, {0} puts it in the sale and {1} takes it out. {2} sells everything you put in": "バッグのアイテムの上で、{0}で売却に入れ、{1}で取り出します。{2}で入れたものをすべて売ります",
  "On the character sheet and in the skills panel, hold L3 and use the right stick to go through each stat or skill.": "キャラクターシートとスキルのパネルでは、L3を押したまま右スティックを使って、ステータスやスキルを一つずつ確認できます。",
  "On the way to {0}. Next to allocate: {1}": "{0}への途中。次に割り振る: {1}",
+ "On {0}, {1}": "前進 {0}、{1}",
  "Once any of your characters has finished the campaign, Quest route says the way through the areas to the one your quest names, as the world map shows it: Quest route: the Coast, then the Tidal Island. Exits you have found on that way say so. Where things are inside an area is still yours to find.": "いずれかのキャラクターがキャンペーンを終えると、クエストの経路が、ワールドマップに表示されるとおり、クエストが示すエリアまでの道順を伝えます。たとえば、クエストの経路: 海岸、次は潮の島です。その道で見つけた出口も、そう伝えます。エリアの中で何がどこにあるかは、自分で見つけてください。",
  "Only passives next to ones you have can be allocated. The mod reads each passive you move to, and the finder on the D-pad leads you to keystones, notables and the like. Nothing is allocated for you.": "割り振れるのは、すでに持っているパッシブの隣のものだけです。Modは移動先のパッシブを読み上げ、十字キーの検索がキーストーンやノータブルなどへ案内します。自動で割り振られることはありません。",
  "Open it with the game's button: each tab is said as you switch to it. Items in a tab are read like the bag's as you move to them.": "ゲームのボタンで開きます。タブを切り替えるたびにタブ名が読み上げられます。タブの中のアイテムは、バッグと同じように、移動すると読み上げられます。",

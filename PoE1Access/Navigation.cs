@@ -2252,7 +2252,7 @@ internal sealed partial class Navigator
         _mostLeft = Math.Max(_mostLeft, left);
         // Nearer, or turned round and a step on the way back: counted from here.
         // Stepping back and aside in a fight is not leaving the route, nor keeping off spikes.
-        if (InDanger || BySpikes(p) || left < _leastLeft || left < _mostLeft - CellsPerStep) _leastLeft = _mostLeft = left;
+        if (InDanger || BySpikes(p, 70f) || left < _leastLeft || left < _mostLeft - CellsPerStep) _leastLeft = _mostLeft = left;
         else if (left > _leastLeft + WrongWayCells && now - _lastPromptMs > 2000)
         {
             _leastLeft = _mostLeft = left;   // again only after five steps more

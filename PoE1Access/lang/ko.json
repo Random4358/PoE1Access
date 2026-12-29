@@ -554,6 +554,7 @@
  "On an item in your bag, {0} puts it in the sale and {1} takes it out. {2} sells everything you put in": "가방의 아이템에서 {0}: 판매에 넣기, {1}: 빼기. {2}: 넣은 것을 모두 판매",
  "On the character sheet and in the skills panel, hold L3 and use the right stick to go through each stat or skill.": "캐릭터 창과 스킬 패널에서는 L3를 누른 채 오른쪽 스틱으로 각 능력치나 스킬을 넘깁니다.",
  "On the way to {0}. Next to allocate: {1}": "{0}(으)로 가는 중. 다음 할당: {1}",
+ "On {0}, {1}": "앞으로 {0}, {1}",
  "Once any of your characters has finished the campaign, Quest route says the way through the areas to the one your quest names, as the world map shows it: Quest route: the Coast, then the Tidal Island. Exits you have found on that way say so. Where things are inside an area is still yours to find.": "내 캐릭터 중 하나라도 캠페인을 마치면, 퀘스트 경로가 월드 맵에 표시되는 대로 퀘스트가 지목한 지역까지 지나갈 지역들을 알려 줍니다. 퀘스트 경로: 해안, 그다음 조수의 섬. 그 길에서 찾은 출구도 그렇게 알려 줍니다. 지역 안의 위치는 여전히 직접 찾아야 합니다.",
  "Only passives next to ones you have can be allocated. The mod reads each passive you move to, and the finder on the D-pad leads you to keystones, notables and the like. Nothing is allocated for you.": "이미 가진 것 옆의 패시브만 할당할 수 있습니다. 모드는 이동한 패시브마다 읽어 주고, 방향키의 찾기 기능이 키스톤, 노터블 등으로 안내합니다. 자동으로 할당되는 것은 없습니다.",
  "Open it with the game's button: each tab is said as you switch to it. Items in a tab are read like the bag's as you move to them.": "게임의 버튼으로 엽니다. 탭을 바꿀 때마다 알려 줍니다. 탭의 아이템은 이동하는 대로 가방처럼 읽힙니다.",
