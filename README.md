@@ -133,7 +133,8 @@ follows or copies it as a build code, and tries support gems on the calculated s
 
 `PoE1Access/Mechanics.cs` holds the tutorial's Game mechanics lessons (the game's own systems,
 in the order the campaign brings them in, each with how it works with the mod) and one-time tips
-when the player first meets one (kept in `app\mechanics-seen.txt`). `PoE1Access/Labyrinth.cs`
+when the player first meets one (kept in `app\mechanics-seen.txt`). `PoE1Access/Spikes.cs` learns
+  the beat of a trial's spikes and says when to wait, when to go and where to step. `PoE1Access/Labyrinth.cs`
 handles the Trials of Ascendancy and the Labyrinth: written before reaching one, it matches
 objects by words in their paths (traps get a Traps scanner kind and a ticking cue when you
 are about to reach one; a trial's door, levers, keys, Locked Door and plaque get a Trial of

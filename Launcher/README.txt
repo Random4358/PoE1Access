@@ -213,6 +213,14 @@ A new line in the game's quest tracker (the next step of a quest) is said as it 
 "Quest: ..."; turn this off with "Say new quest objectives as they appear".
 
 TRIALS OF ASCENDANCY AND THE LABYRINTH
+Spikes rise and go in to a steady beat, often one after another like a wave. The mod learns the
+beat by watching for one or two rounds (about ten seconds), then, with the guide on: "Spikes, wait"
+before spikes on your way, and "Go now, down left" when you can run all the way across without
+being hit. "Spikes, no clear run this way" means there is no such moment from here. If you
+are on their ground and about to be hit you hear the way and the steps to safe ground ("Spikes,
+right, 4"), also with the guide off, or "Spikes, go on, left" when going on is safe. The waits
+reckon with how fast you walk. A wave is outrun by running behind it, the way it goes. Spikes in
+a row are named once ("16 spike traps in a row"). (NOT PLAYED WITH YET; "Dodge warning" setting.)
 Traps have a scanner kind of their own, Traps, and a trap ticks from its side (a quick metallic
 double tick) when you are about to walk into it: close, where the left stick points, or right
 beside you. When a trap close to you is about to strike (spikes coming up, a jet firing, a blade

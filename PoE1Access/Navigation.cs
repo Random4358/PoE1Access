@@ -361,6 +361,7 @@ internal sealed partial class Navigator
         _nearby.Clear();
         _seen = null;
         ResetTraps();
+        ResetSpikes();
     }
 
     // Walking speed in cells per second, smoothed (for turn prompts "half a second before").
@@ -435,6 +436,7 @@ internal sealed partial class Navigator
         TickBump(now, p);
         if (AnnounceNearby) TickNearby(now, p, itemName);
         TickLabyrinth(now);
+        TickSpikes(now, p);        // when to run through spikes, where to step out (Spikes.cs)
         TickTrapStrikes(now, p);   // a trial's trap about to strike (TrapStrikes.cs)
         TickAreaLog(now);
         PollLootLabels(now);
@@ -958,6 +960,12 @@ internal sealed partial class Navigator
             string dir = dist < 2.5f ? T("here", "aquí") : DirName(ScreenDir(p, g));
             string what = Describe(e, itemName);
             if (cat == Cat.Items && what == "WorldItem") continue;   // its item is not read yet: next look
+            if (cat == Cat.Traps && _spikes.Count > 0)
+            {
+                if (InDanger || now < _nextNearbySpeechMs) continue;     // still due
+                what = SpikeRowName(Try(() => (long)e.Id, 0L), what, now);
+                if (what == null) { st.Said = true; st.WentAway = false; st.SaidAtMs = now; continue; }
+            }
             toSay.Add((dist, what + ", " + dir, id));
         }
 

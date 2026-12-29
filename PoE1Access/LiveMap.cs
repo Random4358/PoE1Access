@@ -36,8 +36,12 @@ internal sealed partial class Navigator
             long size = last - first;
             return first < 0x10000 || row <= 0 || size != (long)row * _gridH || size > 64_000_000 ? null : _gc.Memory.ReadBytes(first, (int)size);
         }
-        int walk = TakeRows(_grid, ref _walkBytes, Bytes(terrain.LayerMelee.First, terrain.LayerMelee.Last), row);
-        int sight = _sightGrid == null ? 0 : TakeRows(_sightGrid, ref _sightBytes, Bytes(terrain.LayerRanged.First, terrain.LayerRanged.Last), row);
+        byte[] walkNow = Bytes(terrain.LayerMelee.First, terrain.LayerMelee.Last);
+        byte[] sightNow = _sightGrid == null ? null : Bytes(terrain.LayerRanged.First, terrain.LayerRanged.Last);
+        LowerSpikes(walkNow, row, _spikeWalk);     // raised spikes are no walls (Spikes.cs)
+        LowerSpikes(sightNow, row, _spikeSight);
+        int walk = TakeRows(_grid, ref _walkBytes, walkNow, row);
+        int sight = _sightGrid == null ? 0 : TakeRows(_sightGrid, ref _sightBytes, sightNow, row);
         if (walk == 0 && sight == 0) return;
         PluginLog.Write($"Map changed: {walk} cells to walk on, {sight} to see through");
         _uxCache = null;

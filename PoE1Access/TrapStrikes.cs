@@ -125,9 +125,11 @@ internal sealed partial class Navigator
             if (strikes) NoteStrike(id, now);
 
             // About to strike, or striking now: the nearest one is warned of, after the loop.
+            // Spikes hit who stands on their ground, and only then is there something to do.
+            bool under = !_spikes.TryGetValue(id, out Spike spike) || Over(spike, p);
             float reach = path.IndexOf("Spike", StringComparison.OrdinalIgnoreCase) >= 0 ? SpikeReachCells : TrapReachCells;
             bool ahead = !strikes && StrikesSoon(id, now);
-            if ((strikes || ahead) && DodgeWarnings && !_wasDead && dist <= reach &&
+            if ((strikes || ahead) && DodgeWarnings && !_wasDead && dist <= reach && under &&
                 !(_trapWarnedMs.TryGetValue(id, out long at) && now - at < 1200))
             {
                 _trapWarnedMs[id] = now;
