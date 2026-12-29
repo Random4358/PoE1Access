@@ -94,9 +94,10 @@ public class PoE1AccessSettings : ISettings
     // cue (currency, gem, flask, rare, unique...): from the side they are on, higher when up the
     // screen, more often as you get closer.
     public ToggleNode LootSounds { get; set; } = new ToggleNode(true);
-    // Which items sound: 0 = all, 1 = magic or better (plus currency, gems, quest items...),
-    // 2 = only valuable ones (currency, gems, quest items, maps, cards, rares and uniques).
-    public RangeNode<int> LootFilter { get; set; } = new RangeNode<int>(0, 0, 2);
+    // Which items sound and are named as you come near: 0 = all, 1 = magic or better, 2 = rare or
+    // better, 3 = unique only; currency, gems, quest items, maps and cards at every step
+    // (InventoryReader.ItemWanted). The scanner lists every item.
+    public RangeNode<int> LootFilter { get; set; } = new RangeNode<int>(0, 0, 3);
 
     // Speech priority (SpeechPriority.cs): 0 waits, 1 cuts in when urgent, 2 cuts in, 3 cuts in
     // and cannot be cut off for 1.5 s. Defaults as in Poe2Access.

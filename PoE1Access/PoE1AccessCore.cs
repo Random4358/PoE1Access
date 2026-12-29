@@ -508,6 +508,8 @@ public partial class PoE1AccessCore : BaseSettingsPlugin<PoE1AccessSettings>
                 _nav.RoutePrompts = Settings.RoutePrompts.Value;
                 _nav.UnexploredMark = Settings.UnexploredMark.Value;
                 _nav.LootKind = Settings.LootSounds.Value ? LootKindOf : null;
+                _nav.ItemNamed = ItemNamed;
+                _nav.ItemChoice = Settings.LootFilter.Value;
                 _nav.GameAudio = Settings.GameLootSounds.Value ? _gameSounds : null;
                 _nav.Pack = Settings.SoundPackSounds.Value ? _soundPack : null;
                 _nav.PackAudio = _gameSounds;

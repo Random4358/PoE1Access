@@ -294,14 +294,33 @@ public partial class PoE1AccessCore
         return ev;
     }
 
-    private Synth.Loot? LootKindOf(Entity ground)
+    /// <summary>The item's kind for its sound, or null when the player's choice of items leaves it out.</summary>
+    private Synth.Loot? LootKindOf(Entity ground) =>
+        ItemKind(ground, out ItemRarity rarity) is { } kind && ItemWanted(kind, rarity, Settings.LootFilter.Value) ? kind : null;
+
+    /// <summary>Whether the player's choice lets this item be named; one not read yet is.</summary>
+    private bool ItemNamed(Entity ground) =>
+        Settings.LootFilter.Value == 0 || ItemKind(ground, out ItemRarity rarity) is not { } kind || ItemWanted(kind, rarity, Settings.LootFilter.Value);
+
+    // The player's choice of items, by quality (as in Poe2Access, with a step for each quality):
+    // 0 all, 1 magic or better, 2 rare or better, 3 unique only. What has no quality of its own and
+    // is always worth having comes through at every step; the two common scrolls only up to 1.
+    internal static bool ItemWanted(Synth.Loot kind, ItemRarity rarity, int level) => level <= 0 || kind switch
     {
+        Synth.Loot.Currency or Synth.Loot.Gem or Synth.Loot.Quest or Synth.Loot.Map or Synth.Loot.Card or Synth.Loot.Unique => true,
+        Synth.Loot.Scroll => level <= 1,
+        _ => rarity >= (level == 1 ? ItemRarity.Magic : level == 2 ? ItemRarity.Rare : ItemRarity.Unique),
+    };
+
+    private Synth.Loot? ItemKind(Entity ground, out ItemRarity rarity)
+    {
+        rarity = ItemRarity.Normal;
         Entity item = Try(() => ground.GetComponent<ExileCore.PoEMemory.Components.WorldItem>()?.ItemEntity, null);
         if (item == null || item.Address == 0) return null;
         string path = Try(() => item.Path, "") ?? "";
         string cls = Try(() => _itemTypesReady ? GameController.Files.BaseItemTypes.Translate(path)?.ClassName : "", "") ?? "";
         ModsComp mods = GetComp<ModsComp>(item);
-        ItemRarity rarity = mods != null ? Try(() => mods.ItemRarity, ItemRarity.Normal) : ItemRarity.Normal;
+        rarity = mods != null ? Try(() => mods.ItemRarity, ItemRarity.Normal) : ItemRarity.Normal;
 
         Synth.Loot kind;
         if (path.Contains("/QuestItems/") || cls.StartsWith("Quest", StringComparison.OrdinalIgnoreCase)) kind = Synth.Loot.Quest;
@@ -318,9 +337,6 @@ public partial class PoE1AccessCore
         else if (mods != null) kind = Synth.Loot.Normal;
         else kind = Synth.Loot.Other;
 
-        int filter = Settings.LootFilter.Value;
-        if (filter >= 1 && (kind == Synth.Loot.Normal || kind == Synth.Loot.Other || kind == Synth.Loot.Scroll)) return null;
-        if (filter >= 2 && (kind == Synth.Loot.Magic || kind == Synth.Loot.Flask || kind == Synth.Loot.Jewel && rarity < ItemRarity.Rare)) return null;
         return kind;
     }
 

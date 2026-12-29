@@ -769,6 +769,15 @@ internal sealed partial class Navigator
 
     /// <summary>The cue for an item on the ground, or null for an item that should stay quiet.</summary>
     public Func<Entity, Synth.Loot?> LootKind;
+    public Func<Entity, bool> ItemNamed;          // the player's choice of items, for their names
+
+    /// <summary>The player's choice of items: a change counts for the items already seen too.</summary>
+    public int ItemChoice
+    {
+        get => _itemChoice;
+        set { if (value != _itemChoice) { _itemChoice = value; _lootKinds.Clear(); } }
+    }
+    private int _itemChoice;
     public Func<float> LootVolume;
     // The game's own sounds (GameSounds) and the drop sound of an item on the ground.
     public GameSounds GameAudio;
@@ -961,6 +970,7 @@ internal sealed partial class Navigator
             bool due = !st.Said ||
                        (st.WentAway && (cat == Cat.Items || now - st.SaidAtMs >= RearmMs));
             if (!due) continue;
+            if (cat == Cat.Items && ItemNamed != null && !ItemNamed(e)) continue;   // still due, should the choice change
 
             string dir = dist < 2.5f ? T("here", "aquí") : DirName(ScreenDir(p, g));
             string what = Describe(e, itemName);

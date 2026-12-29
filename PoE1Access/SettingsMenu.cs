@@ -66,6 +66,12 @@ public partial class PoE1AccessCore
                 Vol(T("Loot sounds", "Sonidos de botín"), Settings.LootVolume, _ => SampleSound("loot")),
                 Vol(T("Radar", "Radar"), Settings.RadarVolume, _ => SampleSound("radar")),
                 Vol(T("Guide", "Guía"), Settings.GuideVolume, _ => SampleSound("guide"))),
+            new MenuItem
+            {
+                Label = T("Items heard and named", "Objetos que suenan y se nombran"), Range = Settings.LootFilter, Step = 1,
+                Words = v => v == 0 ? T("all items", "todos los objetos") : v == 1 ? T("magic or better", "mágicos o mejores")
+                           : v == 2 ? T("rare or better", "raros o mejores") : T("unique only", "solo únicos"),
+            },
             Sub(T("Speech", "Voz"),
                 new MenuItem
                 {
@@ -116,11 +122,6 @@ public partial class PoE1AccessCore
                 Sw(T("Loot sounds", "Sonidos de botín"), Settings.LootSounds),
                 Sw(T("Loot uses the game's own drop sounds", "El botín usa los sonidos de caída del propio juego"), Settings.GameLootSounds),
                 Sw(T("Loot, chests and stash use your sound pack (a sounds folder beside PoE1Access)", "El botín, los cofres y el alijo usan tu paquete de sonidos (una carpeta sounds junto a PoE1Access)"), Settings.SoundPackSounds),
-                new MenuItem
-                {
-                    Label = T("Which loot sounds", "Qué sonidos de botín"), Range = Settings.LootFilter, Step = 1,
-                    Words = v => v == 0 ? T("all items", "todos los objetos") : v == 1 ? T("magic or better", "mágicos o mejores") : T("valuable only", "solo los valiosos"),
-                },
                 Sw(T("Target tone", "Tono del objetivo"), Settings.TargetHum),
                 Sw(T("Menu sounds: a tick when the selection moves", "Sonidos de menú: un clic cuando la selección se mueve"), Settings.MenuSounds),
                 new MenuItem
