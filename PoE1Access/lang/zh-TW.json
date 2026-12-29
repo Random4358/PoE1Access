@@ -271,6 +271,7 @@
  "Enemies": "敵人",
  "Enemies growl, faster as they get closer; magic and rare ones buzz on top and bosses ring like metal. Two rising notes mean an enemy is within melee reach. A sharp click and two quick tings is a dodge warning: a strong monster is attacking you.": "敵人會低吼，越近越快；魔法和稀有的敵人還會加上嗡嗡聲，頭目則像金屬般鳴響。兩個上升的音表示敵人在近戰範圍內。尖銳的喀嗒聲加兩聲快速的叮是閃避警告：強大的怪物正在攻擊你。",
  "Enemies keep away, going on": "敵人不靠近，繼續前進",
+ "Enemies {0}, back {1}, {2}, fight there": "敵人{0}，退後{1}，{2}，在那裡戰鬥",
  "Enemy": "敵人",
  "Enemy level": "敵人等級",
  "Enemy sounds": "敵人音效",

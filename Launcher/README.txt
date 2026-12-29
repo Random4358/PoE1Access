@@ -223,7 +223,9 @@ guide on it then leads you over them by runs and stops:
   "Stop"                          stand still: here nothing comes up for now
   "Go left, 8"                    at once: where you stand is about to be hit
   "Spikes, no clear run this way" no way at your speed
-  "Stay, fight here, 3, up left"  enemies before the spikes: fight them on safe ground first
+  "Enemies up, back down, 5, fight there"  enemies before the spikes: step back and fight them
+                                  where there is room
+  "Stay, fight here, 3, up left"  the same, where you stand already has room
   "Enemies keep away, going on"   none came near for 12 seconds; you are led on
 While you are to stand, the guide's sound and its turns are silent. "Go" and "Stop" come a little
 early, by how fast you answer, which it learns. With the guide off you are told the way off the

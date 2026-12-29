@@ -271,6 +271,7 @@
  "Enemies": "Inimigos",
  "Enemies growl, faster as they get closer; magic and rare ones buzz on top and bosses ring like metal. Two rising notes mean an enemy is within melee reach. A sharp click and two quick tings is a dodge warning: a strong monster is attacking you.": "Inimigos rosnam, mais rápido quanto mais perto; os mágicos e raros zumbem por cima e os chefes soam como metal. Duas notas subindo significam que um inimigo está ao alcance corpo a corpo. Um clique seco e dois tinidos rápidos são um aviso de esquiva: um monstro forte está atacando você.",
  "Enemies keep away, going on": "Os inimigos não se aproximam, seguimos",
+ "Enemies {0}, back {1}, {2}, fight there": "Inimigos {0}, recue {1}, {2}, lute lá",
  "Enemy": "Inimigo",
  "Enemy level": "Nível do inimigo",
  "Enemy sounds": "Sons de inimigos",

@@ -271,6 +271,7 @@
  "Enemies": "Враги",
  "Enemies growl, faster as they get closer; magic and rare ones buzz on top and bosses ring like metal. Two rising notes mean an enemy is within melee reach. A sharp click and two quick tings is a dodge warning: a strong monster is attacking you.": "Враги рычат, чаще по мере приближения; магические и редкие жужжат поверх, а боссы звенят, как металл. Две восходящие ноты означают, что враг в зоне досягаемости ближнего боя. Резкий щелчок и два быстрых звяка — предупреждение об уклонении: вас атакует сильный монстр.",
  "Enemies keep away, going on": "Враги не подходят, идём дальше",
+ "Enemies {0}, back {1}, {2}, fight there": "Враги {0}, назад {1}, {2}, сражайтесь там",
  "Enemy": "Враг",
  "Enemy level": "Уровень врага",
  "Enemy sounds": "Звуки врагов",

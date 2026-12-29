@@ -2302,6 +2302,7 @@ internal sealed partial class Navigator
         float lead = Math.Max(3f, _speed * 0.5f);
         // Among spikes a turn half a second early is another trap: timed by how fast you answer.
         bool bySpikes = _run != null || BySpikes(p);
+        if (_run != null && now - _ranAtMs < 500) return;      // "Go up" is heard out first
         if (bySpikes) lead = Math.Max(3f, _runSpeed * (_goLagMs + HearWayMs) / 1000f);
         if (_run != null && !_goSeen && now - _ranAtMs < toTurn / _runSpeed * 1000f) return;      // not set off yet
         if (toTurn > lead || _run == null && toTurn > _legStartLen / 2) return;

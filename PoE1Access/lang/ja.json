@@ -271,6 +271,7 @@
  "Enemies": "敵",
  "Enemies growl, faster as they get closer; magic and rare ones buzz on top and bosses ring like metal. Two rising notes mean an enemy is within melee reach. A sharp click and two quick tings is a dodge warning: a strong monster is attacking you.": "敵はうなり声を上げ、近づくほど速くなります。マジックとレアの敵は、その上にブーンという音が重なり、ボスは金属のように鳴ります。上がっていく2つの音は、敵が近接の届く範囲にいることを表します。鋭いクリック音と、続く素早い2回のチンという音は回避警告で、強いモンスターがあなたを攻撃しています。",
  "Enemies keep away, going on": "敵が近づいてこない、先へ進みます",
+ "Enemies {0}, back {1}, {2}, fight there": "敵 {0}、後退 {1}、{2}、そこで戦って",
  "Enemy": "敵",
  "Enemy level": "敵のレベル",
  "Enemy sounds": "敵の音",

@@ -271,6 +271,7 @@
  "Enemies": "적",
  "Enemies growl, faster as they get closer; magic and rare ones buzz on top and bosses ring like metal. Two rising notes mean an enemy is within melee reach. A sharp click and two quick tings is a dodge warning: a strong monster is attacking you.": "적은 으르렁거리며 가까울수록 빨라집니다. 마법과 희귀 적은 위에 윙윙 소리가 겹치고 보스는 쇳소리로 울립니다. 올라가는 두 음은 적이 근접 사거리 안에 있다는 뜻입니다. 날카로운 딸깍 소리와 빠른 땡땡 두 번은 회피 경고로, 강한 몬스터가 나를 공격하고 있다는 뜻입니다.",
  "Enemies keep away, going on": "적이 다가오지 않음, 계속 진행",
+ "Enemies {0}, back {1}, {2}, fight there": "적 {0}, 뒤로 {1}, {2}, 거기서 싸우세요",
  "Enemy": "적",
  "Enemy level": "적 레벨",
  "Enemy sounds": "적 소리",

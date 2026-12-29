@@ -44,7 +44,9 @@ internal sealed partial class Navigator
     // The margin in a trap's box that does not hurt: the box is 33 cells wide, the ground that
     // shuts 23, one trap to the next. (With 2.5 a player safe by the lever was told to step aside
     // at every wave, 29 Dec 2026.)
-    private const float SpikeEdge = 4.5f;
+    // But they hurt farther out than they shut: a player was hit 13 to 15 cells from the middle. A
+    // plan that keeps so far off finds too few gaps and is hit more; it only stands farther off.
+    private const float SpikeEdge = 4.5f, SpikeReach = 16f;
     private const int SpikeHurtMs = 150;        // from the start of the rise (0.23 s measured)
 
     private readonly Dictionary<long, Spike> _spikes = new Dictionary<long, Spike>();
@@ -352,6 +354,14 @@ internal sealed partial class Navigator
         bool moving = _spikeMove.Length() > 12f, again = false;
         if ((p - _spikeToldAt).Length() > 9f) { _spikeToldAt = p; _spikeTold = 0; }
 
+        // An enemy shows itself before you are on the spikes: not onto them now.
+        if (guided && !on && _run != null && FoesFirst(now, p))
+        {
+            DropRun();
+            _nextPlanMs = now + 200;
+            return;
+        }
+
         if (_run != null && !_running)
         {
             if ((p - _runFrom).Length() > 9f) DropRun();         // you went on, or were pushed
@@ -372,11 +382,12 @@ internal sealed partial class Navigator
         else if (_run != null)
         {
             // (The walk is measured over the last tenth of a second.)
-            if (!_goSeen && moving) { _goSeen = true; if (now - _ranAtMs < 1500) _goLagMs = Math.Clamp(_goLagMs * 0.6f + (now - _ranAtMs - _goExtraMs - 80) * 0.4f, 150f, 900f); }
+            if (!_goSeen && moving) { _goSeen = true; if (now - _ranAtMs - _goExtraMs is > 300 and < 1500) _goLagMs = Math.Clamp(_goLagMs * 0.6f + (now - _ranAtMs - _goExtraMs - 80) * 0.4f, 150f, 900f); }
             if (_stopSaid && !_stopSeen && !moving) { _stopSeen = true; _stopLagMs = Math.Clamp(_stopLagMs * 0.6f + (now - _stopMs - 80) * 0.4f, 350f, 750f); }
             float left = (_run.End - p).Length();
             // Not walking yet: from when you will have been.
             bool nearEnd = _goSeen ? left < _runSpeed * _stopLagMs / 1000f : now - _ranAtMs > _goLagMs + _goExtraMs + left / _runSpeed * 1000f - _stopLagMs + 100;
+            if (!_goSeen && now - _ranAtMs < _goLagMs + _goExtraMs) nearEnd = false;       // "Go" first
             if (!_run.Last && !_stopSaid && nearEnd)
             {
                 _stopSaid = true;
@@ -540,9 +551,28 @@ internal sealed partial class Navigator
         {
             _foesSaidMs = now;
             string dir = DirName(ScreenDir(p, near[0].G));
-            SaySpikes(T($"Stay, fight here, {near.Count}, {dir}", $"Quédate, lucha aquí, {near.Count}, {dir}"));
+            // Room to fight: not where a step aside is onto the spikes.
+            Vector2? back = BackFromSpikes(p);
+            var legs = back is Vector2 b ? BuildLegs(FindPath(p, b)) : null;
+            if (legs != null && legs.Count > 0) SaySpikes(T($"Enemies {dir}, back {legs[0].Dir}, {Steps(legs[0].Len)}, fight there", $"Enemigos {dir}, atrás {legs[0].Dir}, {Steps(legs[0].Len)}, lucha allí"));
+            else SaySpikes(T($"Stay, fight here, {near.Count}, {dir}", $"Quédate, lucha aquí, {near.Count}, {dir}"));
         }
         return true;
+    }
+
+    private const float FightRoom = 12f;
+
+    /// <summary>The nearest ground a good way from every spike; null when you stand on such, or
+    /// there is none near.</summary>
+    private Vector2? BackFromSpikes(Vector2 p)
+    {
+        bool Clear(Vector2 at) => !_spikes.Values.Any(s => at.X >= s.Min.X - FightRoom && at.X <= s.Max.X + FightRoom && at.Y >= s.Min.Y - FightRoom && at.Y <= s.Max.Y + FightRoom);
+        if (Clear(p) || _grid == null || !InGrid((int)p.X, (int)p.Y)) return null;
+        RegionMap ground = RegionsOf(MinPassable);
+        int start = StartCell(ground, p);
+        if (start < 0) return null;
+        int c = NearestCell(p, 60, i => ground.Of[i] == ground.Of[start] && Clearance(i % _gridW, i / _gridW) >= 3 && Clear(new Vector2(i % _gridW, i / _gridW)));
+        return c < 0 ? null : new Vector2(c % _gridW, c / _gridW);
     }
 
     private bool _keptOff;
@@ -648,6 +678,7 @@ internal sealed partial class Navigator
             if (c == start) return true;
             Vector2 a = At(c);
             if (Clearance((int)a.X, (int)a.Y) < 4) return false;
+            if (cover[c] == null && near.Any(s => Math.Abs(s.G.X - a.X) < SpikeReach && Math.Abs(s.G.Y - a.Y) < SpikeReach)) return false;
             if (cover[c] == null) return c % w % 2 == 0 && c / w % 2 == 0 && near.Any(s => Math.Abs(s.G.X - a.X) < 26f && Math.Abs(s.G.Y - a.Y) < 26f);
             return cover[c].Length == 1 && Math.Abs(cover[c][0].G.X - a.X) <= middle && Math.Abs(cover[c][0].G.Y - a.Y) <= middle;
         }
