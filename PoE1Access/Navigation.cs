@@ -1657,6 +1657,8 @@ internal sealed partial class Navigator
                 return Cat.Items;
             case EntityType.Chest:
                 try { return e.IsOpened ? Cat.None : Cat.Chests; } catch { return Cat.Chests; }
+            // Marks of the scenery with nothing to see or press ("DoodadNoDarkness", 19 in a town).
+            case EntityType.QuestObject when (e.Path ?? "").EndsWith("/DoodadNoDarkness", StringComparison.Ordinal):
             case EntityType.Shrine:
             case EntityType.QuestObject when Used(e):
                 return Cat.None;

@@ -103,7 +103,7 @@ public partial class PoE1AccessCore
     // off. A page holds the text and one button ("Continue"); a list of options has two rows or more,
     // and only a long text beside those is something said.
 
-    private const int SaidBesideOptions = 60, SaidAlone = 3;
+    private const int SaidBesideOptions = 60, SaidAlone = 3, SaidHidden = 15;
     private long _nextPageMs, _pageUntilMs;
     private string _pageSaid = "", _pageSeen = "";
 
@@ -128,6 +128,7 @@ public partial class PoE1AccessCore
         if (page.Length > 0)
         {
             _pageUntilMs = now + page.Length * 60;
+            PluginLog.Write($"Talk page, {page.Length} letters");
             Say(page, true);
         }
         else if (within && _dialogueOptions.Count > 1)
@@ -146,16 +147,25 @@ public partial class PoE1AccessCore
         var texts = new List<string>();
         var rows = new List<string>();
         int seen = 0;
-        void Look(Element e, int depth)
+        void Look(Element e, int depth, bool alone)
         {
-            if (e == null || depth > 14 || ++seen > 400 || !UiText.VisibleLocal(mem, e)) return;
+            if (e == null || depth > 14 || ++seen > 400) return;
+            if (!UiText.VisibleLocal(mem, e))
+            {
+                // The element that holds what is said has its visible flag off while the page is up
+                // (seen 30 Dec 2026 with four characters): a lone long text in a part that shows.
+                string said = alone ? CleanText(UiText.LongText(mem, e)) : "";
+                if (said.Length >= SaidHidden) texts.Add(said);
+                return;
+            }
             if (UiText.Name(mem, e) == "main_frame") rows.AddRange(OptionRows(e).Select(r => r.Text));
             string t = CleanText(UiText.LongText(mem, e));
             if (t.Length > 0) texts.Add(t);
-            foreach (Element k in Kids(e)) Look(k, depth + 1);
+            var kids = Kids(e);
+            foreach (Element k in kids) Look(k, depth + 1, kids.Count == 1);
         }
         // Its first part is the name of who speaks.
-        foreach (Element k in Kids(parts[_talkPart]).Skip(1)) Look(k, 0);
+        foreach (Element k in Kids(parts[_talkPart]).Skip(1)) Look(k, 0, false);
         return PageWords(texts, rows);
     }
 
