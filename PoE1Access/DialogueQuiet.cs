@@ -3,6 +3,7 @@ using System.Linq;
 using System.Numerics;
 using ExileCore.PoEMemory;
 using ExileCore.PoEMemory.Components;
+using static PoE1Access.Loc;
 
 namespace PoE1Access;
 
@@ -93,5 +94,74 @@ public partial class PoE1AccessCore
             (_talkIndex, _talkPart) = (i, k7);
             return;
         }
+    }
+
+    // ---- What they say ----
+    //
+    // A talk's page of text ("Introduction") was silent but for its buttons (30 Dec 2026). It is read as
+    // it comes up; the setting "Read what characters say" turns that off. Going on or closing cuts it
+    // off. A page holds the text and one button ("Continue"); a list of options has two rows or more,
+    // and only a long text beside those is something said.
+
+    private const int SaidBesideOptions = 60, SaidAlone = 3;
+    private long _nextPageMs, _pageUntilMs;
+    private string _pageSaid = "", _pageSeen = "";
+
+    private void PollTalkPage(long now)
+    {
+        if (now < _nextPageMs) return;
+        _nextPageMs = now + 120;
+        if (!_talkShown || !Settings.ReadTalk.Value)
+        {
+            // Closed in the middle of it.
+            if (_pageSaid.Length > 0 && now < _pageUntilMs && !_talkShown) Say(T("Dialogue closed", "Diálogo cerrado"), true);
+            _pageSaid = _pageSeen = "";
+            _pageUntilMs = 0;
+            return;
+        }
+        string page = Try(TalkPage, "") ?? "";
+        if (page != _pageSeen) { _pageSeen = page; return; }      // looked at again once it is all there
+        if (page == _pageSaid) return;
+        bool within = now < _pageUntilMs;
+        _pageSaid = page;
+        _pageUntilMs = 0;
+        if (page.Length > 0)
+        {
+            _pageUntilMs = now + page.Length * 60;
+            Say(page, true);
+        }
+        else if (within && _dialogueOptions.Count > 1)
+        {
+            // Back at the options in the middle of it.
+            int count = _dialogueOptions.Count;
+            Say(T($"{count} options. Move to hear each", $"{count} opciones. Muévete para oír cada una"), true);
+        }
+    }
+
+    private string TalkPage()
+    {
+        var mem = Mem;
+        var parts = Kids(_hudPanel.GetChildAtIndex(_talkIndex));
+        if (parts.Count <= _talkPart) return "";
+        var texts = new List<string>();
+        var rows = new List<string>();
+        int seen = 0;
+        void Look(Element e, int depth)
+        {
+            if (e == null || depth > 14 || ++seen > 400 || !UiText.VisibleLocal(mem, e)) return;
+            if (UiText.Name(mem, e) == "main_frame") rows.AddRange(OptionRows(e).Select(r => r.Text));
+            string t = CleanText(UiText.LongText(mem, e));
+            if (t.Length > 0) texts.Add(t);
+            foreach (Element k in Kids(e)) Look(k, depth + 1);
+        }
+        // Its first part is the name of who speaks.
+        foreach (Element k in Kids(parts[_talkPart]).Skip(1)) Look(k, 0);
+        return PageWords(texts, rows);
+    }
+
+    private static string PageWords(List<string> texts, List<string> rows)
+    {
+        int least = rows.Count >= 2 ? SaidBesideOptions : SaidAlone;
+        return string.Join(" ", texts.Where(t => t.Length >= least && !rows.Contains(t) && t.Any(char.IsLetter)).Distinct());
     }
 }

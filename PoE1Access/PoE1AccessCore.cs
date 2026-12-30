@@ -484,6 +484,7 @@ public partial class PoE1AccessCore : BaseSettingsPlugin<PoE1AccessSettings>
             Guard("resources", () => PollResources(now));
             Guard("player alerts", () => PollPlayerAlerts(now));
             Guard("dialogue", () => PollDialogue(now));
+            Guard("dialogue page", () => PollTalkPage(now));   // DialogueQuiet.cs
             Guard("chat", () => PollChat(now));
             Guard("quest objectives", () => PollQuestObjectives(now, uiBusy));
             Guard("fates", () => PollFates(now));

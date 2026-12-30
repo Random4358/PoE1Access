@@ -110,6 +110,7 @@ public partial class PoE1AccessCore
                 Sw(T("Life, mana and shield warnings", "Avisos de vida, maná y escudo"), Settings.AnnounceResources),
                 Sw(T("Name things you walk up to", "Nombrar lo que tienes cerca al acercarte"), Settings.AnnounceNearby),
                 Sw(T("Turn prompts while guiding", "Avisos de giro durante la guía"), Settings.RoutePrompts),
+                Sw(T("Read what characters say", "Leer lo que dicen los personajes"), Settings.ReadTalk),
                 Sw(T("Announce panels", "Anunciar los paneles"), Settings.AnnouncePanels),
                 Sw(T("Read a PlayStation controller for the mod's L3 controls", "Leer un mando de PlayStation para los controles L3 del mod"), Settings.ReadPlayStationController)),
             SpeechPriorityMenu(),

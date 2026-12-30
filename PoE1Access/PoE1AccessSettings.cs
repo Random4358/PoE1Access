@@ -15,6 +15,9 @@ public class PoE1AccessSettings : ISettings
     // Say "Inventory open", "Passive tree closed" and so on.
     public ToggleNode AnnouncePanels { get; set; } = new ToggleNode(true);
 
+    // Read the pages of text in a dialogue: what the character says (DialogueQuiet.cs).
+    public ToggleNode ReadTalk { get; set; } = new ToggleNode(true);
+
     // Speak the menu element, item or passive node under the cursor (or controller focus).
     public ToggleNode ReadOnHover { get; set; } = new ToggleNode(true);
 

@@ -61,6 +61,8 @@ plays three rising notes and says the level (AnnounceLevelUp). Each ailment you 
 sight has a short sound of its own from its side (EnemyStateSounds): frozen an icy ring, chilled a
 glassy note, ignited a crackle, shocked a falling zap, poisoned a bubbling pair, bleeding a wet
 drip, cursed a low swell.
+In a dialogue the mod's sounds are off, and each page of what the character says is read as it
+comes up; "Read what characters say" in the Speech settings turns that off (ReadTalk).
 The two nearest NPCs make a light wooden tap from their side, and
 the nearest other player a quicker, higher double tap (NpcSounds). Life, mana and energy shield
 are spoken as they fall past 75, 50 and 25 percent, as "Life 50 percent" (AnnounceResources). Double tap L3 for your
