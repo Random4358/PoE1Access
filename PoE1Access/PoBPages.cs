@@ -92,7 +92,7 @@ public partial class PoE1AccessCore
     // For your character, these are kept over areas and restarts; the rest (a gem's level, another
     // item) is about the gear of the moment, so it lasts while its pages are open. The build you follow
     // is kept whole, as Path of Building saves it.
-    private static readonly string[] KeptChoices = { "cfg:", "flask:", "mods:", "modon:", "party:", "main", "part", "stages", "mines", "minion", "mode" };
+    private static readonly string[] KeptChoices = { "cfg:", "flask:", "mods:", "modon:", "party:", "full:", "opt:", "main", "part", "stages", "mines", "minion", "mode" };
     private static bool ChoiceKept(string kind, string id) => kind == "character" && KeptChoices.Any(k => id.StartsWith(k, StringComparison.Ordinal)) && !id.StartsWith("party:code", StringComparison.Ordinal);
 
     private readonly Dictionary<string, List<KeyValuePair<string, string>>> _pobChoices = new Dictionary<string, List<KeyValuePair<string, string>>>();
@@ -369,6 +369,11 @@ public partial class PoE1AccessCore
         "m-tree" => T("Level, tree and sets", "Nivel, árbol y conjuntos"),
         "m-calcs" => T("Calculations", "Cálculos"),
         "m-power" => T("Power report: the best passives for a number", "Informe de poder: las mejores pasivas para un número"),
+        "m-full" => T("Skills counted in Full DPS", "Habilidades que cuentan en Full DPS"),
+        "m-notes" => T("Notes", "Notas"),
+        "m-compare" => T("Compare with another build", "Comparar con otra build"),
+        "m-share" => T("Import, export and general settings", "Importar, exportar y ajustes generales"),
+        "m-find" => T("Search all these pages", "Buscar en todas estas páginas"),
         "m-party" => T("Party: what others give you", "Grupo: lo que te dan otros"),
         _ => label,
     };

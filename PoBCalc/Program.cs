@@ -14,6 +14,7 @@ IntPtr L = Lua.luaL_newstate();
 Lua.luaL_openlibs(L);
 Register("PobRead", Lua.Read);
 Register("PobInflate", Lua.Inflate);
+Register("PobDeflate", Lua.Deflate);
 Register("PobWrite", Lua.Write);
 Run("POBCALC_DIR=[==[" + Path.GetDirectoryName(Path.GetFullPath(driver)).Replace("\\", "/") + "]==]", "pre");
 Run(File.ReadAllText(driver), "driver");
@@ -54,6 +55,14 @@ static class Lua
         using var unpack = new ZLibStream(new MemoryStream(Argument(L)), CompressionMode.Decompress);
         using var to = new MemoryStream();
         unpack.CopyTo(to);
+        return to.ToArray();
+    });
+
+    /// <summary>The other way round, for a build code of what is open.</summary>
+    public static readonly Function Deflate = L => Answer(L, () =>
+    {
+        using var to = new MemoryStream();
+        using (var pack = new ZLibStream(to, CompressionLevel.SmallestSize)) { byte[] b = Argument(L); pack.Write(b, 0, b.Length); }
         return to.ToArray();
     });
 

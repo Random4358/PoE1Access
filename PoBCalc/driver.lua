@@ -28,7 +28,7 @@ end
 
 arg = arg or { }
 assert(loadstring(PobRead(POBCALC_DIR .. "/_SimpleGraphic.def.lua"), "=SimpleGraphic"))()
-Inflate = PobInflate
+Inflate, Deflate = PobInflate, PobDeflate
 -- What it would open in a browser or put on the clipboard is given to the mod, for the clipboard.
 local function give(text) if text and text ~= "" then put("copy", (tostring(text):gsub("\r", ""):gsub("\n", "\\n"))) end end
 OpenURL, Copy = give, give
@@ -340,8 +340,10 @@ end
 
 local showAll = false
 
+local written   -- every line of the pages, for the search over them
 local function node(depth, id, kind, label, value, tip, list, act)
 	if act then menu[id] = act end
+	if written then written[#written + 1] = { depth, id, kind, label, value, tip, list } end
 	local function c(t) return (strip(t):gsub("[\t|]", " ")) end
 	local l = { }
 	for _, x in ipairs(list or { }) do l[#l + 1] = c(x[1]):gsub("=", " ") .. "=" .. c(x[2]) end
@@ -378,6 +380,11 @@ local function dropDown(depth, id, label, control)
 	end)
 end
 
+local function fullId(gi, grp)
+	local name = strip(grp.displayLabel or grp.label or "")
+	return "full:" .. (grp.source or grp.slot or "none") .. ":" .. (name ~= "" and name or gi)
+end
+
 local function mainSkillMenu(build)
 	local c = build.controls
 	node(1, "m-main", "menu", "Main skill", mainSkillOf(build))
@@ -394,7 +401,7 @@ local function mainSkillMenu(build)
 	node(2, "m-full", "menu", "Skills counted in Full DPS")
 	for gi, grp in ipairs(build.skillsTab.socketGroupList) do
 		local name = strip(grp.displayLabel or grp.label or "")
-		node(3, "full:" .. (grp.source or grp.slot or "none") .. ":" .. (name ~= "" and name or gi), "check", (name ~= "" and name or "Group " .. gi) .. (grp.slot and ", " .. grp.slot or ""),
+		node(3, fullId(gi, grp), "check", (name ~= "" and name or "Group " .. gi) .. (grp.slot and ", " .. grp.slot or ""),
 			grp.includeInFullDPS and 1 or 0, "Its damage is added to Full DPS, the damage of everything ticked together.", nil, function(v)
 				grp.includeInFullDPS = yes(v)
 				build.skillsTab:ProcessSocketGroup(grp)
@@ -422,10 +429,10 @@ end
 -- with its label or the one to the left of it.
 local function button(depth, id, label, tip, act) node(depth, id, "do", label, "", tip or "", nil, act) end
 
-local function controlsMenu(depth, prefix, controls, want)
+local function controlsMenu(depth, prefix, controls, want, always, words)
 	local list = { }
 	for name, c in pairs(controls) do
-		if type(c) == "table" and c.IsShown and (not want or want(name)) and shown(c) then
+		if type(c) == "table" and c.IsShown and (not want or want(tostring(name))) and (always and c.shown ~= false or shown(c)) then
 			local ok, x, y = pcall(function() return c:GetPos() end)
 			list[#list + 1] = { name = tostring(name), c = c, x = ok and tonumber(x) or 0, y = ok and tonumber(y) or 0 }
 		end
@@ -436,7 +443,7 @@ local function controlsMenu(depth, prefix, controls, want)
 	for at, e in ipairs(list) do
 		local c, id = e.c, prefix .. e.name
 		local class = tostring(c._className)
-		local own = strip(prop(c, "label"))
+		local own = words and words[e.name] or strip(prop(c, "label"))
 		if class == "LabelControl" then
 			if before and not used and strip(before.text) ~= "" then node(depth, before.id, "info", before.text, "") end
 			before, used = { text = own, id = id, y = e.y }, false
@@ -511,6 +518,391 @@ local function windowMenu(build)
 	end
 end
 
+-- ---- What was still missing against the program itself (30 Dec 2026) ----
+
+local extra = { }
+do
+	local main = __mainObject__.main
+	-- Its settings file is the installed program's: what is set here lasts while this is open.
+	function main:SaveSettings() return true end
+
+	-- A few of a page's controls by name, also when the program would not draw them just now.
+	local function some(depth, prefix, controls, names, words)
+		local want = { }
+		for _, n in ipairs(names) do want[n] = true end
+		controlsMenu(depth, prefix, controls, function(n) return want[n] end, true, words)
+	end
+
+	-- A list the program works out bit by bit while it draws.
+	local function finish(f, ...)
+		local co = coroutine.create(f)
+		repeat
+			local ok, err = coroutine.resume(co, ...)
+			if not ok then error(err) end
+		until coroutine.status(co) == "dead"
+	end
+
+	local function linesOf(item)
+		local lines = { }
+		for _, key in ipairs({ "enchantModLines", "implicitModLines", "explicitModLines" }) do
+			for _, l in ipairs(item[key] or { }) do lines[#lines + 1] = l.line end
+		end
+		return table.concat(lines, ". ")
+	end
+
+	-- Items: every item of the build, the shared ones, and the program's own lists with their filters
+	-- and what they are sorted by.
+	local lists = { { "uniqueDB", "Uniques: search, filter and sort" }, { "rareDB", "Rare templates: search and filter" }, { "visceraDB", "Viscera: search and filter" } }
+	function extra.items(build)
+		local tab = build.itemsTab
+		local function edit(item)
+			local copy = new("Item"):Item(item.raw)
+			copy:NormaliseQuality()
+			tab:SetDisplayItem(copy)
+		end
+		node(2, "allitems", "menu", "All items of this build")
+		for _, id in ipairs(tab.itemOrderList) do
+			local it = tab.items[id]
+			local name = strip(it.name)
+			node(3, "it:" .. id, "menu", name)
+			node(4, "it:" .. id .. ":is", "info", linesOf(it), "")
+			button(4, "it:" .. id .. ":edit", "Change " .. name, "In Path of Building's item editor.", function()
+				local copy = new("Item"):Item(it:BuildRaw())
+				copy.id = it.id
+				tab:SetDisplayItem(copy)
+			end)
+			button(4, "it:" .. id .. ":copy", "Copy " .. name .. " as text", "", function() Copy(it:BuildRaw()) end)
+			button(4, "it:" .. id .. ":delete", "Delete " .. name, "", function() tab:DeleteItem(it) end)
+		end
+		button(3, "it-unused", "Delete the items that are not used", "", function() tab.controls.itemList.controls.deleteUnused.onClick() end)
+		button(3, "it-all", "Delete all items", "It asks first.", function() tab.controls.itemList.controls.deleteAll.onClick() end)
+		button(3, "it-sort", "Sort the items", "", function() tab:SortItemList() end)
+		if #main.sharedItemList > 0 then
+			node(2, "shareditems", "menu", "Items shared by all builds")
+			for i, it in ipairs(main.sharedItemList) do button(3, "shared:" .. i, strip(it.name), linesOf(it), function() edit(it) end) end
+		end
+		for _, l in ipairs(lists) do
+			local c = tab.controls[l[1]]
+			if c then
+				if not c.leaguesAndTypesLoaded and c.LoadLeaguesAndTypes then pcall(c.LoadLeaguesAndTypes, c) end
+				local id = "db:" .. l[1]
+				node(2, id, "menu", l[2])
+				controlsMenu(3, id .. ":", c.controls, function(n) return not tostring(n):find("scroll") end, true)
+				node(3, id .. ":list", "more", "Show the list", "", "Move right on an item to open it in the item editor, and add it from there.")
+				more[id .. ":list"] = function()
+					finish(c.ListBuilder, c)
+					local keys = { }
+					for k, it in pairs(c.db.list) do keys[it] = k end
+					for i = 1, math.min(200, #c.list) do
+						local it = c.list[i]
+						local by = c.sortDetail and c.sortDetail.stat and it.measuredPower
+						node(1, "dbi:" .. l[1] .. ":=" .. tostring(keys[it]), "do", it.name, by and by > -math.huge and string.format("%.4g", by) or "", linesOf(it))
+					end
+					if #c.list == 0 then node(1, "none", "info", "No items found that match those filters", "") end
+				end
+			end
+		end
+		button(2, "tradefor", "Trade for these items", "Path of Building's own window. The searches need its connection to the trade site.", function() tab:UpdateSockets() tab.tradeQuery:PriceItem() end)
+	end
+
+	-- Gems: the page's options, and the gems for a group by what they add, as its name box sorts them.
+	function extra.gems(build)
+		local tab = build.skillsTab
+		node(2, "gemoptions", "menu", "Gem options")
+		some(3, "opt:", tab.controls, { "sortGemsByDPS", "sortGemsByDPSFieldControl", "defaultLevel", "defaultQuality", "showSupportGemTypes", "showLegacyGems" },
+			{ sortGemsByDPSFieldControl = "Sort gems by", defaultLevel = "Default gem level", defaultQuality = "Default gem quality", showSupportGemTypes = "Show support gems" })
+	end
+	function extra.group(build, gi, grp, id)
+		local tab = build.skillsTab
+		node(3, id .. ":label", "paste", "Label", grp.label or "", "", nil, function(v) grp.label = strip(v) tab:ProcessSocketGroup(grp) end)
+		local best = "gb:" .. gi .. ":"
+		node(3, best, "more", "Add a gem, the best for it first", "", "Sorted by what Gem options say.")
+		more[best] = function()
+			tab:SetDisplayGroup(grp)
+			tab:UpdateGemSlots()
+			local sel = tab.gemSlots[#grp.gemList + 1].nameSpec
+			sel.sortCache, sel.searchStr, sel.list = nil, "", { }
+			sel:UpdateSortCache()
+			finish(sel.DPSBuilder, sel)
+			local ids = { }
+			for gem in pairs(sel.gems) do if sel.sortCache.canSupport[gem] or not sel.gems[gem].grantedEffect.support then ids[#ids + 1] = gem end end
+			sel:SortGemList(ids)
+			local base = sel.sortCache.baseDPS or 0
+			for i = 1, math.min(80, #ids) do
+				local d = (sel.sortCache.dps[ids[i]] or base) - base
+				node(1, "gl:" .. gi .. ":=" .. sel.gems[ids[i]].name, "do", sel.gems[ids[i]].name,
+					math.abs(d) < 0.05 and "no change" or (d > 0 and "+" or "minus ") .. (base > 0 and string.format("%.1f%%", math.abs(d) / base * 100) or string.format("%.4g", math.abs(d))))
+			end
+		end
+		button(3, id .. ":sockets", "Optimise Sockets", "The item's sockets are made to fit its gems.", function()
+			tab:SetDisplayGroup(grp)
+			tab.controls.groupList.selIndex, tab.controls.groupList.selValue = gi, grp
+			assert(shown(tab.controls.optimiseSockets) and tab.controls.optimiseSockets:IsEnabled(), "no item with sockets for this group")
+			tab.controls.optimiseSockets.onClick()
+		end)
+	end
+
+	-- The tree: search, tattoos, links, and against another tree of the same build.
+	local find = ""
+	local function text(n) return table.concat(n.sd or { }, ". ") end
+	local function passive(spec, n)
+		if n.alloc then node(1, "refund:" .. n.id, "do", n.dn, "taken, give back", text(n))
+		elseif n.type == "Mastery" or not n.path then node(1, "seen:" .. n.id, "info", n.dn, n.type == "Mastery" and "mastery" or "no way there", text(n))
+		else node(1, "take:" .. n.id, "do", n.dn, n.pathDist .. (n.pathDist == 1 and " point" or " points") .. " away", text(n)) end
+	end
+	local function against(id, label, spec, other)
+		for _, way in ipairs({ { ":theirs", "only in " .. label, other, spec }, { ":yours", "not in " .. label, spec, other } }) do
+			local list = { }
+			for nid, n in pairs(way[3].allocNodes) do
+				if not way[4].allocNodes[nid] and n.dn and n.type ~= "ClassStart" and n.type ~= "AscendClassStart" then list[#list + 1] = n end
+			end
+			table.sort(list, function(a, b) if (a.type == "Normal") ~= (b.type == "Normal") then return b.type == "Normal" end if a.dn ~= b.dn then return a.dn < b.dn end return a.id < b.id end)
+			node(3, id .. way[1], "more", "Passives " .. way[2], tostring(#list))
+			more[id .. way[1]] = function()
+				for _, n in ipairs(list) do passive(spec, spec.nodes[n.id] or n) end
+				if #list == 0 then node(1, "none", "info", "None", "") end
+			end
+		end
+	end
+	function extra.tree(build)
+		local spec, tab = build.spec, build.treeTab
+		node(2, "treefind", "paste", "Search the tree, for the clipboard's text", find, "A name, or words of what a passive does.", nil, function(v) find = strip(v) end)
+		if find ~= "" then
+			node(2, "treefound", "more", "Passives with " .. find, "")
+			more["treefound"] = function()
+				local list, want = { }, find:lower()
+				for _, n in pairs(spec.nodes) do if n.dn and (n.dn:lower():find(want, 1, true) or text(n):lower():find(want, 1, true)) then list[#list + 1] = n end end
+				table.sort(list, function(a, b) local x, y = a.alloc and 0 or a.pathDist or 9999, b.alloc and 0 or b.pathDist or 9999 if x ~= y then return x < y end return a.id < b.id end)
+				for _, n in ipairs(list) do passive(spec, n) end
+				if #list == 0 then node(1, "none", "info", "None", "") end
+			end
+		end
+		node(2, "tattoos", "more", "Change a passive with a tattoo", "", "The passives you have that one can change. Path of Building's own window comes up.")
+		more["tattoos"] = function()
+			local list = { }
+			for _, n in pairs(spec.allocNodes) do
+				if (n.isAttribute or n.type == "Notable" or n.type == "Keystone" or n.type == "Mastery" or spec.hashOverrides[n.id] or n.dn == "Strength" or n.dn == "Dexterity" or n.dn == "Intelligence")
+				   and not n.ascendancyName and spec.tree.nodes[n.id] then list[#list + 1] = n end
+			end
+			table.sort(list, function(a, b) if a.dn ~= b.dn then return a.dn < b.dn end return a.id < b.id end)
+			for _, n in ipairs(list) do node(1, "tattoo:" .. n.id, "do", n.dn, spec.hashOverrides[n.id] and "changed" or "", text(n)) end
+			if #list == 0 then node(1, "none", "info", "None", "") end
+		end
+		button(2, "resetwindow", "Remove all tattoos, or reset the tree", "Path of Building's own window.", function() tab.controls.reset.onClick() end)
+		button(2, "treeimport", "Import a tree link", "Path of Building's own window.", function() tab:OpenImportPopup() end)
+		button(2, "treeexport", "Export the tree as a link", "Path of Building's own window.", function() tab:OpenExportPopup() end)
+		if shown(tab.controls.specConvert) then
+			button(2, "convertone", "Convert to the latest tree version", "", function() tab.controls.specConvert.onClick() end)
+			button(2, "convertall", "Convert all trees to the latest version", "", function() tab.controls.specConvertAll.onClick() end)
+		end
+		for i, other in ipairs(tab.specList) do
+			if i ~= tab.activeSpec then
+				local label = other.title or "Default"
+				node(2, "vs:" .. i, "menu", "Compare with the tree " .. label)
+				against("vs:" .. i, label, spec, other)
+			end
+		end
+	end
+
+	function extra.party(build)
+		some(2, "party/", build.partyTab.controls, { "importCodeDestination", "appendNotReplace", "ShowAdvanceTools", "clear", "removeEffects", "rebuild" }, { importCodeDestination = "What is taken from a build code" })
+	end
+
+	function extra.notes(build)
+		local c = build.notesTab.controls.edit
+		node(1, "m-notes", "menu", "Notes")
+		local n = 0
+		for l in (c.buf or ""):gmatch("[^\n]+") do if strip(l) ~= "" then n = n + 1 node(2, "note" .. n, "info", l, "") end end
+		if n == 0 then node(2, "note0", "info", "No notes", "") end
+		button(2, "notes:copy", "Copy the notes", "", function() Copy(c.buf) end)
+		node(2, "notes:add", "paste", "Add the clipboard's text to the notes", "", "", nil, function(v) c:SetText((c.buf ~= "" and c.buf .. "\n" or "") .. v:gsub("\\n", "\n"), true) end)
+		node(2, "notes:set", "paste", "Replace the notes with the clipboard's text", "", "", nil, function(v) c:SetText((v:gsub("\\n", "\n")), true) end)
+	end
+
+	function extra.share(build)
+		local tab = build.importTab
+		node(1, "m-share", "menu", "Import, export and general settings")
+		some(2, "share:", tab.controls, { "enablePartyExportBuffs" })
+		button(2, "share:code", "Copy this build as a build code", "", function()
+			tab.controls.generateCode.onClick()
+			tab.controls.generateCodeCopy.onClick()
+		end)
+		node(2, "share:in", "paste", "Replace this build with a build code from the clipboard", "", "", nil, function(v)
+			tab.controls.importCodeIn:SetText(v, true)
+			assert(tab.importCodeXML, "that is not a build code")
+			local xml = tab.importCodeXML
+			build:Shutdown()
+			build:Init(false, "Imported build", xml)
+		end)
+		button(2, "options", "General settings of Path of Building", "Its own window. They last until it is closed: the mod changes nothing of the installed program.", function() main:OpenOptionsPopup() end)
+	end
+
+	-- The Compare page: another build beside this one.
+	local function stat(ds, v) return (string.format("%" .. (ds.fmt or ".1f"), v * ((ds.pc or ds.mod) and 100 or 1) - (ds.mod and 100 or 0))) end
+	local function configValue(tab, def, v) return strip(tab:FormatConfigValue(def, v)) end
+	function extra.compare(build)
+		local ct = build.compareTab
+		node(1, "m-compare", "menu", "Compare with another build")
+		node(2, "cmp:code", "paste", "Add a build code from the clipboard", "", "", nil, function(v)
+			local ok, good = pcall(ct.ImportFromCode, ct, (v:gsub("%s", "")))
+			assert(ok and good, "that is not a build code")
+		end)
+		local followed = PobRead(POBCALC_DIR .. "/../build-code.txt")
+		if followed and followed:find("%S") then
+			button(2, "cmp:followed", "Add the build you follow", "", function() assert(ct:ImportFromCode((followed:gsub("%s", ""))), "it could not be read") ct:GetActiveCompare().label = "The build you follow" ct:UpdateBuildSelector() end)
+		end
+		local e = ct:GetActiveCompare()
+		if not e then return end
+		if e.buildFlag then e:Rebuild() end
+		local builds = { }
+		for i, x in ipairs(ct.compareEntries) do builds[i] = { i, x.label or "Build " .. i } end
+		node(2, "cmp:which", "list", "Compared with", ct.activeCompareIndex, "", builds, function(v) ct.activeCompareIndex = num(v) ct:UpdateBuildSelector() end)
+		ct:UpdateSetSelectors(e)
+		for _, d in ipairs({ { "compareSpecSelect", "Its passive tree" }, { "compareSkillSetSelect", "Its skill set" }, { "compareItemSetSelect", "Its item set" }, { "compareConfigSetSelect", "Its configuration set" },
+		                     { "cmpSocketGroup", "Its skill group" }, { "cmpMainSkill", "Its main skill" }, { "cmpSkillPart", "Its skill part" }, { "cmpMinion", "Its minion" }, { "cmpMinionSkill", "Its minion skill" } }) do
+			local c = ct.controls[d[1]]
+			if c and c.shown ~= false and #c.list > 1 then dropDown(2, "cmp:" .. d[1], d[2], { shown = true, list = c.list, selIndex = c.selIndex, selFunc = function(i, v) c.selIndex = i c.selFunc(i, v) end }) end
+		end
+		for _, d in ipairs({ { "cmpStageCount", "Its stages" }, { "cmpMineCount", "Its active mines" } }) do
+			local c = ct.controls[d[1]]
+			if c and c.shown == true then node(2, "cmp:" .. d[1], "number", d[2], c.buf, "", nil, function(v) c:SetText(v, true) end) end
+		end
+		-- Yours first in every line, then the other's.
+		local mine, theirs = build.calcsTab.mainOutput, e:GetOutput()
+		node(2, "cmp-sum", "menu", "The numbers, yours and the other's")
+		local seen = { }
+		for i, ds in ipairs(build.displayStats) do
+			local a, b = ds.stat and mine[ds.stat], ds.stat and theirs[ds.stat]
+			if ds.childStat then a, b = type(a) == "table" and a[ds.childStat], type(b) == "table" and b[ds.childStat] end
+			a, b = tonumber(a) or 0, tonumber(b) or 0
+			if ds.label and not ds.hideStat and not seen[ds.stat .. (ds.childStat or "")] and (a ~= 0 or b ~= 0) then
+				seen[ds.stat .. (ds.childStat or "")] = true
+				local ok, x, y = pcall(function() return stat(ds, a), stat(ds, b) end)
+				if ok then node(3, "cmpstat" .. i, "info", ds.label, x == y and x .. ", the same" or x .. ", the other " .. y) end
+			end
+		end
+		node(2, "cmp-tree", "menu", "Passives")
+		against("cmptree", "the other", build.spec, e.spec)
+		button(3, "cmp:copytree", "Copy the other's tree to yours, not in use", "", function() ct:CopyCompareSpecToPrimary(false) end)
+		button(3, "cmp:usetree", "Use the other's tree", "", function() ct:CopyCompareSpecToPrimary(true) end)
+		node(2, "cmp-items", "menu", "Items")
+		for _, slot in ipairs(build.itemsTab.orderedSlots) do
+			local name = slot.slotName
+			local other = e.itemsTab.slots[name]
+			local a, b = build.itemsTab.items[slot.selItemId], other and e.itemsTab.items[other.selItemId]
+			if a or b then
+				local id, label = "cmpit:" .. name, slot.label or name
+				node(3, id, "menu", label, (a and strip(a.name) or "none") .. ", the other " .. (b and strip(b.name) or "none"))
+				if a then node(4, id .. ":a", "info", "Yours", linesOf(a)) end
+				if b then
+					node(4, id .. ":b", "info", "The other's", linesOf(b))
+					button(4, id .. ":use", "Use the other's " .. label, "", function() ct:CopyCompareItemToPrimary(name, e, true) end)
+					button(4, id .. ":copy", "Add the other's " .. label .. " to your items", "", function() ct:CopyCompareItemToPrimary(name, e, false) end)
+				end
+			end
+		end
+		node(2, "cmp-skills", "menu", "Skills")
+		for _, side in ipairs({ { "Yours", build, "a" }, { "The other's", e, "b" } }) do
+			for i, grp in ipairs(side[2].skillsTab.socketGroupList) do
+				local gems = { }
+				for _, g in ipairs(grp.gemList or { }) do gems[#gems + 1] = strip(g.grantedEffect and g.grantedEffect.name or g.nameSpec) .. " " .. (g.level or 1) end
+				if #gems > 0 then node(3, "cmpsk" .. side[3] .. i, "info", side[1], table.concat(gems, ", ") .. (grp.enabled and "" or ", not in use")) end
+			end
+		end
+		node(2, "cmp-config", "menu", "Configuration that differs")
+		local pin, cin, some = build.configTab.input, e.configTab.input, false
+		for _, def in ipairs(ct.configOptions) do
+			if def.var and def.label and def.type ~= "text" then
+				local a, b = ct:NormalizeConfigVals(def, pin[def.var], cin[def.var])
+				if a ~= b then some = true node(3, "cmpcfg:" .. def.var, "info", def.label, configValue(ct, def, a) .. ", the other " .. configValue(ct, def, b)) end
+			end
+		end
+		if not some then node(3, "cmpcfg0", "info", "Nothing", "") end
+		button(3, "cmp:copyconfig", "Copy the other's configuration to yours", "", function() ct:CopyCompareConfig() end)
+		-- The Calcs page of both, only the lines that differ, as the program shows them at first.
+		node(2, "cmp:calcs", "more", "Calculations that differ", "")
+		more["cmp:calcs"] = function()
+			local mineEnv, otherEnv, n = build.calcsTab.calcsEnv, e.calcsTab.calcsEnv or e.calcsTab.mainEnv, 0
+			for _, section in ipairs(build.calcsTab.sectionList) do
+				if not section.hasControls then
+					for subi, sub in ipairs(section.subSection) do
+						for _, row in ipairs(sub.data) do
+							if row.label then
+								local vals = { { }, { } }
+								for s, side in ipairs({ { build.calcsTab, mineEnv }, { e.calcsTab, otherEnv } }) do
+									if select(2, pcall(side[1].CheckFlag, side[1], row)) == true then
+										for _, col in ipairs(row) do
+											local ok, t = pcall(function() return col.format and side[1]:CheckFlag(col) and formatCalcStr(col.format, side[2].player, col) or "" end)
+											t = ok and strip(t) or ""
+											if t ~= "" then table.insert(vals[s], t) end
+										end
+									end
+								end
+								local a, b = table.concat(vals[1], ", "), table.concat(vals[2], ", ")
+								if a ~= b then n = n + 1 node(1, "cmpc" .. n, "info", strip(section.subSection[1].label) .. ", " .. strip(row.label), (a ~= "" and a or "none") .. ", the other " .. (b ~= "" and b or "none")) end
+							end
+						end
+					end
+				end
+			end
+			if n == 0 then node(1, "cmpc0", "info", "Nothing", "") end
+		end
+		node(2, "cmp-power", "menu", "What of the other's would help you most")
+		for _, c in ipairs({ { "treeNodes", "Count passives" }, { "items", "Count items" }, { "skillGems", "Count skills" }, { "supportGems", "Count supports" }, { "config", "Count configuration" } }) do
+			node(3, "cmp:cat:" .. c[1], "check", c[2], ct.comparePowerCategories[c[1]] and 1 or 0, "", nil, function(v) ct.comparePowerCategories[c[1]] = yes(v) end)
+		end
+		for _, st in ipairs(data.powerStatList) do
+			if st.stat and not st.ignoreForNodes then
+				local id = "power:cmp:" .. st.stat
+				node(3, id, "more", st.label, "")
+				more[id] = function()
+					finish(ct.ComparePowerBuilder, ct, e, st, ct.comparePowerCategories)
+					local list = ct.comparePowerResults or { }
+					table.sort(list, function(a, b) return (a.impact or 0) > (b.impact or 0) end)
+					for i = 1, math.min(60, #list) do
+						local r = list[i]
+						node(1, "cmpp" .. i, "info", r.category .. ": " .. strip(r.name), strip(r.combinedImpactStr or r.impactStr) .. (r.perPointStr and ", " .. strip(r.perPointStr) .. " a point, " .. tostring(r.pathDist) .. " points" or ""))
+					end
+					if #list == 0 then node(1, "cmpp0", "info", "Nothing", "") end
+				end
+			end
+		end
+		button(2, "cmp:remove", "Stop comparing with this build", "", function() ct:RemoveBuild(ct.activeCompareIndex) end)
+	end
+
+	-- One search over every page, for the program's search boxes.
+	local pageFind = ""
+	function extra.find()
+		node(1, "m-find", "menu", "Search all these pages")
+		node(2, "pagefind", "paste", "Search for the clipboard's text", pageFind, "A word of an option's or a number's name.", nil, function(v) pageFind = strip(v) end)
+		if pageFind == "" then return end
+		node(2, "pagefound", "more", "Lines with " .. pageFind, "")
+		more["pagefound"] = function()
+			local want, n = pageFind:lower(), 0
+			local all = extra.written
+			for _, l in ipairs(all) do
+				if l[3] ~= "menu" and l[2] ~= "pagefind" and l[2] ~= "pagefound" and strip(l[4]):lower():find(want, 1, true) then
+					n = n + 1
+					node(1, l[2], l[3], l[4], l[5], l[6], l[7])
+				end
+			end
+			if n == 0 then node(1, "none", "info", "None", "") end
+		end
+	end
+
+	function extra.resolve(build, id)
+		local db, name = id:match("^dbi:(%w+):=(.+)$")
+		if db then return function()
+			local item = assert(main[db].list[name], "no such item")
+			local copy = new("Item"):Item(item.raw)
+			copy:NormaliseQuality()
+			build.itemsTab:SetDisplayItem(copy)
+		end end
+		local nid = id:match("^tattoo:(%d+)$")
+		if nid then return function() build.treeTab:ModifyNodePopup(assert(build.spec.nodes[num(nid)], "no such passive")) end end
+	end
+end
+
 -- Long lists to pick from: letters first, then the names under each.
 local function letters(build, prefix, names)
 	local seen = { }
@@ -542,11 +934,16 @@ end
 local function addGem(build, grp, name)
 	table.insert(grp.gemList, { nameSpec = name, level = 20, quality = 0, enabled = true, enableGlobal1 = true, enableGlobal2 = true, count = 1, new = true })
 	build.skillsTab:ProcessSocketGroup(grp)
-	if not grp.gemList[#grp.gemList].gemData then
+	local gem = grp.gemList[#grp.gemList]
+	if not gem.gemData then
 		table.remove(grp.gemList)
 		build.skillsTab:ProcessSocketGroup(grp)
 		error("no gem of that name")
 	end
+	-- As Gem options say, like a gem picked in the program.
+	gem.level = build.skillsTab:ProcessGemLevel(gem.gemData) or gem.level
+	gem.quality = tonumber(build.skillsTab.defaultGemQuality) or 0
+	build.skillsTab:ProcessSocketGroup(grp)
 end
 
 local function takeNode(build, id, effect)
@@ -563,6 +960,8 @@ end
 
 -- What was picked in a list that is no longer the page's: found by its name.
 local function resolve(build, id)
+	local own = extra.resolve(build, id)
+	if own then return own end
 	local node, effect = id:match("^take:(%d+):?(%d*)$")
 	if node then return function() takeNode(build, num(node), num(effect)) end end
 	node = id:match("^refund:(%d+)$")
@@ -639,6 +1038,7 @@ local function treeMenu(build)
 	button(2, "resettree", "Reset the tree", "Every passive is given back.", function() spec:ResetNodes() spec:BuildAllDependsAndPaths() spec:AddUndoState() end)
 	button(2, "jewelfinder", "Find a timeless jewel", "Path of Building's own window.", function() tab:FindTimelessJewel() end)
 	button(2, "managetrees", "Manage trees", "", function() tab:OpenSpecManagePopup() end)
+	extra.tree(build)
 	if shown(tab.controls.versionSelect) then dropDown(2, "treeversion", "Tree version", tab.controls.versionSelect) end
 end
 
@@ -696,6 +1096,7 @@ local function gemsMenu(build)
 	node(2, "ng:", "more", "Add a skill, by letter", "")
 	more["ng:"] = function() letters(build, "ng:", gemNames(function(g) return g.grantedEffect and not g.grantedEffect.support end)) end
 	button(2, "managesets", "Manage skill sets", "", function() tab.controls.setManage.onClick() end)
+	extra.gems(build)
 	for gi, grp in ipairs(tab.socketGroupList) do
 		if not grp.source then
 			local name = strip(grp.displayLabel or grp.label or "")
@@ -705,7 +1106,7 @@ local function gemsMenu(build)
 			local function touch() tab:ProcessSocketGroup(grp) end
 			node(2, id, "menu", name ~= "" and name or "Group " .. gi, grp.slot or "")
 			node(3, id .. ":on", "check", "Group in use", grp.enabled and 1 or 0, "", nil, function(v) grp.enabled = yes(v) touch() end)
-			node(3, id .. ":full", "check", "Include in Full DPS", grp.includeInFullDPS and 1 or 0, "Its damage is added to the damage of all your skills together.", nil, function(v) grp.includeInFullDPS = yes(v) touch() end)
+			node(3, fullId(gi, grp) .. "@", "check", "Include in Full DPS", grp.includeInFullDPS and 1 or 0, "Its damage is added to the damage of all your skills together.", nil, function(v) grp.includeInFullDPS = yes(v) touch() end)
 			if grp.includeInFullDPS then node(3, id .. ":count", "number", "Count", grp.groupCount or 1, "", nil, function(v) grp.groupCount = num(v) or 1 touch() end) end
 			for i, g in ipairs(grp.gemList) do
 				local gid = id .. ":" .. i
@@ -741,6 +1142,7 @@ local function gemsMenu(build)
 			end
 			node(3, "gl:" .. gi .. ":", "more", "Add a gem, by letter", "")
 			more["gl:" .. gi .. ":"] = function() letters(build, "gl:" .. gi .. ":", gemNames(function(g) return true end)) end
+			extra.group(build, gi, grp, id)
 			button(3, id .. ":delete", "Delete this group", "", function() table.remove(tab.socketGroupList, gi) build.mainSocketGroup = 1 end)
 			node(3, id .. ":add", "paste", "Add a gem by its name, from the clipboard", "", "Copy the gem's name first.", nil, function(v)
 				addGem(build, grp, strip(v))
@@ -798,6 +1200,7 @@ local function itemsMenu(build)
 		end
 	end
 	button(2, "craftitem", "Craft an item", "Path of Building's own window: rarity, type and base, then its modifiers.", function() tab.controls.craftDisplayItem.onClick() end)
+	extra.items(build)
 	button(2, "manageitemsets", "Manage item sets", "", function() tab.controls.setManage.onClick() end)
 	node(2, "additem", "paste", "Add an item from the clipboard", "", "Copy an item in the game or on a web page first. It is then in the list of each slot it fits.", nil, function(v)
 		local item = new("Item"):Item((v:gsub("\\n", "\n")))
@@ -924,6 +1327,7 @@ local function partyMenu(build)
 		assert(tab.importCodeValid, strip(tab.importCodeDetail))
 		tab.controls.importCodeGo.onClick()
 	end)
+	extra.party(build)
 	for _, b in ipairs(partyBoxes) do
 		node(2, "party:" .. b[1], "paste", b[2], tab.controls[b[3]].buf or "", "", nil, function(v)
 			tab:Load({ attrib = { }, { elem = "ImportedBuffs", attrib = { name = b[1] }, (v:gsub("\\n", "\n")) } })
@@ -984,11 +1388,12 @@ end
 
 function writeMenu(build, quiet)
 	menu, more = { }, { }
+	written = { }
 	local keepSay = say
 	if quiet then say = function() end end
 	local failed = { }
-	for _, page in ipairs({ { "window", windowMenu }, { "main skill", mainSkillMenu }, { "stats", statsMenu }, { "configuration", configMenu }, { "passives", treeMenu }, { "gems", gemsMenu }, { "items", itemsMenu }, { "sets", setsMenu }, { "calculations", calcsMenu }, { "power report", powerMenu }, { "party", partyMenu } }) do
-		if not (quiet and (page[2] == calcsMenu or page[2] == statsMenu)) then
+	for _, page in ipairs({ { "window", windowMenu }, { "main skill", mainSkillMenu }, { "stats", statsMenu }, { "configuration", configMenu }, { "passives", treeMenu }, { "gems", gemsMenu }, { "items", itemsMenu }, { "sets", setsMenu }, { "calculations", calcsMenu }, { "power report", powerMenu }, { "party", partyMenu }, { "notes", extra.notes }, { "compare", extra.compare }, { "import and export", extra.share }, { "search", extra.find } }) do
+		if not (quiet and (page[2] == calcsMenu or page[2] == statsMenu or page[2] == extra.compare)) then
 			local ok, err = pcall(page[2], build)
 			if not ok then failed[#failed + 1] = page[1] .. ": " .. tostring(err) end
 		end
@@ -998,6 +1403,7 @@ function writeMenu(build, quiet)
 		menu["showminion"] = function(v) build.calcsTab.input.showMinion = yes(v) end
 	end
 	say = keepSay
+	extra.written, written = written, nil
 	for _, f in ipairs(failed) do say("W\t" .. strip(f)) end
 end
 

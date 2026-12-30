@@ -126,10 +126,17 @@ top of `driver.lua`) and never writes in Path of Building's folder.
 "Path of Building, all its options" in the mod menu (`PoE1Access/PoBPages.cs`) shows Path of
 Building's own pages for your character or the build: the main skill with its part, stages and
 minion, all the numbers, the Configuration page, passives, gems, items, sets, the Calcs page with
-what each number is made of, the power report and the party. The lines, and its own windows (the
-item editor, crafting, corrupting, the timeless jewel finder, the spectre library), are made from
-the program's controls, so they follow the installed version. Your character's jewels are not read
-from the game yet.
+what each number is made of, the power report, the party, the notes, comparing with another build,
+the lists of uniques and rares with their filters and sorting, tattoos, build codes and the general
+settings. The lines, and its own windows (the item editor, crafting, corrupting, the timeless jewel
+finder, the spectre library), are made from the program's controls, so they follow the installed
+version. Skills count in Full DPS only when you tick them, as in the program. Not there: signing in
+to import a character or fetch trade prices, and updating the program. Your character's jewels are
+not read from the game yet.
+
+Your character's life, mana, attributes and resistances are compared with the game's own numbers
+each time, and what differs is said first. Life or mana Path of Building cannot know of (the
+Wickerman's parts) is added as a group of custom modifiers, which can be turned off.
 
 ## Crafting your own build
 
