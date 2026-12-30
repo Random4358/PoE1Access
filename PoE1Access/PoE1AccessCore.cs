@@ -468,6 +468,7 @@ public partial class PoE1AccessCore : BaseSettingsPlugin<PoE1AccessSettings>
             HandleNavigationInput(now, uiBusy);
             Guard("menu sounds", () => PollMenuSounds(now, uiBusy));
             Guard("cursor", () => PollCursor(now, uiBusy));
+            Guard("mastery choice", () => PollMasteryChoice(now));   // Masteries.cs
             // Read from the game's tables in the background (1 to 2 s at start, GameFilesWarmup.cs).
             InBackground("game texts", () => DumpGameTexts(now));
             InBackground("game help", () => LoadGameHelp(now));
@@ -2730,7 +2731,10 @@ public partial class PoE1AccessCore : BaseSettingsPlugin<PoE1AccessSettings>
         var stats = Try(() => skill.Stats.ToList(), new List<(ExileCore.PoEMemory.FilesInMemory.StatsDat.StatRecord, int)>())
             .Where(s => s.Item2 != 0)   // a stat of 0 does nothing ("0% increased ..." was said)
             .Select(s => (Stat: s.Item1, Value: s.Item2, Game: Try(() => TreeStatText(s.Item1, s.Item2), new List<string>()))).ToList();
+        // A mastery: the bonus taken, or those to choose from (Masteries.cs).
+        var ofMastery = mastery && treeOf == null ? Try(() => MasteryLines(skill.Address, (ushort)skill.PassiveId), new List<string>()) : new List<string>();
         var lines = tipParts.Count > 0 ? tipParts
+            : ofMastery.Count > 0 ? ofMastery
             : stats.Count > 0 && stats.All(s => s.Game.Count > 0) ? new List<string>() : FindTooltipLines(name, hover);
         int before = parts.Count;
         foreach (string line in lines)

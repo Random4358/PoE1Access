@@ -188,6 +188,7 @@ public partial class PoE1AccessCore
             string text = StatWords(stat?.Key, value);
             if (text.Length > 0) lines.Add(text);
         }
+        if (lines.Count == 0 && _treeNow == null) lines.AddRange(Try(() => MasteryLines(row, (ushort)skill.PassiveId), new List<string>()));
         return lines;
     }
 
