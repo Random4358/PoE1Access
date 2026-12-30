@@ -56,8 +56,8 @@ public partial class PoE1AccessCore
             Title = T("Skill gems, sockets and links", "Gemas de habilidad, engarces y enlaces"),
             Pages = new[]
             {
-                T("Your skills come from gems put in the sockets of your gear. A socket's colour, red, green or blue, takes a gem of that colour. Quest rewards and vendors give new gems.",
-                  "Tus habilidades vienen de gemas puestas en los engarces de tu equipo. El color de un engarce, rojo, verde o azul, admite una gema de ese color. Las recompensas de misión y los vendedores dan gemas nuevas."),
+                T("Your skills come from gems put in the sockets of your gear. Any gem goes in any socket; one of the socket's own colour gains 10 percent quality. Quest rewards and vendors give new gems.",
+                  "Tus habilidades vienen de gemas puestas en los engarces de tu equipo. Cualquier gema va en cualquier engarce; una del mismo color que el engarce gana un 10 por ciento de calidad. Las recompensas de misión y los vendedores dan gemas nuevas."),
                 T("Linked sockets share their gems: a support gem changes every skill gem linked to it. Gems gain experience and levels as you fight.",
                   "Los engarces enlazados comparten sus gemas: una gema de apoyo cambia cada gema de habilidad enlazada a ella. Las gemas ganan experiencia y niveles al luchar."),
                 T("The mod reads an item's sockets and links with its description, and a gem's tags, level, cost and what it does. Put a skill on a button with the game's skill binding, R3, which the mod reads.",
