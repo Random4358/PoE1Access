@@ -158,7 +158,7 @@ public partial class PoE1AccessCore
                 {
                     bool gained = count > _charges[k];
                     int kind = k;
-                    _audio?.Play("charge:" + k + ":" + gained, () => Synth.Charge(kind, gained), vol);
+                    if (!OnlyTalking) _audio?.Play("charge:" + k + ":" + gained, () => Synth.Charge(kind, gained), vol);
                     SayNews(News.Charges, ChargeSaid(k, count), false);
                 }
                 _charges[k] = count;
@@ -170,7 +170,7 @@ public partial class PoE1AccessCore
         {
             if (_lastLevel > 0 && level > _lastLevel && Settings.AnnounceLevelUp.Value)
             {
-                _audio?.Play("levelup", Synth.LevelUp, vol);
+                if (!OnlyTalking) _audio?.Play("levelup", Synth.LevelUp, vol);
                 SayNews(News.LevelUp, T($"Level {level}", $"Nivel {level}"), true);
                 // The Path of Building build followed: where its next passive is (BuildFollow.cs).
                 if (_build != null && Settings.BuildNextPassive.Value)

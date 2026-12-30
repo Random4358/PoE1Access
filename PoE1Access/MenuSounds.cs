@@ -19,6 +19,7 @@ public partial class PoE1AccessCore
     private void MenuMoved(bool sample = false)
     {
         if ((!Settings.MenuSounds.Value && !sample) || _audio == null) return;
+        if (!sample && OnlyTalking) return;   // no sounds of the mod's in a dialogue (DialogueQuiet.cs)
         // The chosen sound (SoundChoices.Menu): the game's own click, or the mod's tick.
         string ev = SoundChoices.Event(SoundChoices.Menu, Settings.MenuSoundChoice.Value);
         if (sample) AudioEngine.Master = Settings.MasterVolume.Value / 100f;

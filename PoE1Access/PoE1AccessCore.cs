@@ -456,7 +456,8 @@ public partial class PoE1AccessCore : BaseSettingsPlugin<PoE1AccessSettings>
             Guard("socket selection", () => PollSocketSelection(now));
 
             // Navigation: silent while a panel, window or menu is open.
-            bool uiBusy = _escWasOpen ||
+            Guard("talk", () => PollTalk(now));   // DialogueQuiet.cs
+            bool uiBusy = _escWasOpen || Talking(now) ||
                           WindowOpen ||
                           now - _lastFocusEventMs < 1500 ||
                           now - _lastHoverTextMs < 600;
