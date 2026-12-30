@@ -4,6 +4,7 @@ using System.IO;
 using System.IO.Compression;
 using System.Linq;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Xml.Linq;
 
 namespace PoE1Access;
@@ -38,6 +39,8 @@ internal sealed class BuildPlan
     {
         public string Title = "";
         public List<ushort> Nodes = new List<ushort>();
+        /// <summary>The bonus picked at each mastery: node number to effect number, both the game's own.</summary>
+        public Dictionary<ushort, ushort> Masteries = new Dictionary<ushort, ushort>();
     }
 
     public string ClassName = "", AscendancyName = "", Bandit = "", Notes = "";
@@ -145,6 +148,9 @@ internal sealed class BuildPlan
                 foreach (string n in ((string)spec.Attribute("nodes") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries))
                     // Cluster jewel nodes are numbered above 65535; they are not on the game's tree.
                     if (int.TryParse(n.Trim(), out int id) && id > 0 && id <= ushort.MaxValue) sp.Nodes.Add((ushort)id);
+                // "{6912,27095},{65395,2902}"
+                foreach (Match m in Regex.Matches((string)spec.Attribute("masteryEffects") ?? "", @"\{\s*(\d+)\s*,\s*(\d+)\s*\}"))
+                    if (ushort.TryParse(m.Groups[1].Value, out ushort node) && ushort.TryParse(m.Groups[2].Value, out ushort effect)) sp.Masteries[node] = effect;
                 plan.Specs.Add(sp);
             }
             if (int.TryParse((string)tree.Attribute("activeSpec"), out int active)) plan.ActiveSpec = Math.Max(0, Math.Min(plan.Specs.Count - 1, active - 1));

@@ -152,14 +152,34 @@ public partial class PoE1AccessCore
         if (effects.Count == 0) return new List<string>();
         var taken = MasteriesTaken(Environment.TickCount64);
         return MasteryWords(effects.Select(e => (e.Number, e.Text)).ToList(), taken.TryGetValue(node, out ushort mine) ? mine : (ushort)0,
-                            taken.Where(t => t.Key != node).Select(t => t.Value).ToHashSet());
+                            taken.Where(t => t.Key != node).Select(t => t.Value).ToHashSet(), BuildMastery(node));
     }
 
-    private static List<string> MasteryWords(List<(ushort Number, string Text)> effects, ushort mine, HashSet<ushort> elsewhere)
+    /// <summary>The effect the followed build picks at this mastery: in its tree for now, else in the
+    /// first later one that has it; 0 when the build does not say.</summary>
+    private ushort BuildMastery(ushort node) =>
+        _build == null ? (ushort)0 : Try(() => MasteryPick(_build.Specs.Select(s => s.Masteries).ToList(), FollowedSpec(), node), (ushort)0);
+
+    private static ushort MasteryPick(List<Dictionary<ushort, ushort>> trees, int followed, ushort node)
+    {
+        for (int i = Math.Max(0, followed); i < trees.Count; i++)
+            if (trees[i].TryGetValue(node, out ushort pick)) return pick;
+        return 0;
+    }
+
+    private static List<string> MasteryWords(List<(ushort Number, string Text)> effects, ushort mine, HashSet<ushort> elsewhere, ushort build)
     {
         var chosen = effects.FirstOrDefault(e => mine != 0 && e.Number == mine);
-        if (!string.IsNullOrEmpty(chosen.Text)) return new List<string> { T($"Chosen: {chosen.Text}", $"Elegida: {chosen.Text}") };
-        var lines = new List<string> { T($"Choose one of {effects.Count}", $"Elige una de {effects.Count}") };
+        int pick = effects.FindIndex(e => build != 0 && e.Number == build);
+        if (!string.IsNullOrEmpty(chosen.Text))
+        {
+            var one = new List<string> { T($"Chosen: {chosen.Text}", $"Elegida: {chosen.Text}") };
+            if (pick >= 0) one.Add(build == mine ? T("The build's pick", "La que elige la build") : T($"The build picks: {effects[pick].Text}", $"La build elige: {effects[pick].Text}"));
+            return one;
+        }
+        var lines = new List<string>();
+        if (pick >= 0) lines.Add(T($"The build picks {pick + 1}: {effects[pick].Text}", $"La build elige {pick + 1}: {effects[pick].Text}"));
+        lines.Add(T($"Choose one of {effects.Count}", $"Elige una de {effects.Count}"));
         for (int i = 0; i < effects.Count; i++)
             lines.Add($"{i + 1}: {effects[i].Text}" + (elsewhere.Contains(effects[i].Number) ? ", " + T("already taken", "ya elegida") : ""));
         return lines;
@@ -207,6 +227,9 @@ public partial class PoE1AccessCore
             _masteryChoiceAt = a;
             var taken = MasteriesTaken(now);
             string text = $"{i + 1}: {effects[i].Text}" + (taken.Values.Contains(effects[i].Number) ? ", " + T("already taken", "ya elegida") : "");
+            int pick = effects.FindIndex(x => x.Number != 0 && x.Number == BuildMastery(_passiveIdOfRow.GetValueOrDefault(_passiveHoverRow)));
+            if (pick == i) text += ", " + T("the build's pick", "la que elige la build");
+            else if (first && pick >= 0) text = T($"The build picks {pick + 1}", $"La build elige {pick + 1}") + ". " + text;
             if (first) text = T($"Choose one of {effects.Count}", $"Elige una de {effects.Count}") + ". " + text;
             MenuMoved();
             Say(text, true);
@@ -219,7 +242,21 @@ public partial class PoE1AccessCore
         if (other == _masteryUnknownAt || _masteryUnknowns >= 12) return;
         _masteryUnknownAt = other;
         _masteryUnknowns++;
-        PluginLog.Write($"Mastery choice not known: controls {string.Join(", ", at.Select(a => a.ToString("X")))}");
+        foreach (long a in at.Distinct().Where(a => a > 0x10000))
+        {
+            Element c = Try(() => root.GetObject<Element>(a), null);
+            var way = new List<string>();
+            for (int up = 0; up < 8 && c != null && c.Address != 0; up++)
+            {
+                var kids = Try(() => c.Children?.ToList(), null) ?? new List<Element>();
+                var words = new List<string>();
+                if (up < 5 && kids.Count <= 40) Try(() => { CollectText(c, 3, words); return true; }, false);
+                way.Add($"{kids.Count} parts, {kids.Count(k => Try(() => UiText.VisibleLocal(Mem, k), false))} shown [{string.Join(" | ", words.Take(8))}]");
+                Element of = c;
+                c = Try(() => UiText.ParentOf(Mem, of), null);
+            }
+            PluginLog.Write("Mastery choice not known: " + string.Join(" < ", way));
+        }
     }
 
     /// <summary>Which of the effects the control stands for; -1 when none.</summary>

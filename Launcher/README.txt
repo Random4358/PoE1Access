@@ -380,6 +380,9 @@ to follow (Path of Building)" and choose "Load a build from the clipboard". Afte
   first of the build's trees that takes it), "next in the build", "outside the build" for one
   you took that the build does not, and each node ends with the build's next node and the way to
   it ("Next in the build: Life: down left").
+  A mastery reads the bonuses it offers, numbered, with the build's pick first when the guide
+  has one ("The build picks 6: ..."), or the bonus you chose. The list you choose from when you
+  take a mastery is read as you move through it (not tested in the game yet).
   When every passive of a tree is taken, the build's next larger tree is followed. The passives of
   your ascendancy are said to be out of reach until you have it.
 - The D-pad's lists have three more: "Your build" (the build's passives you have not taken,
