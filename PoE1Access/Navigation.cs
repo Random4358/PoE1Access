@@ -1356,6 +1356,8 @@ internal sealed partial class Navigator
 
     /// <summary>You have seen the ground an exit stands on (the game sends exits before that;
     /// until then only unexplored ground hints at it, "leads to a new exit").</summary>
+    private bool InTown => Try(() => _gc.Area.CurrentArea.IsTown, false);
+
     private bool ExitSeen(Vector2 pos)
     {
         if (_seen == null || _grid == null) return false;
@@ -1416,7 +1418,9 @@ internal sealed partial class Navigator
 
     // Area transitions are left out until seen (on this visit, or once on any character);
     // portals (yours and others') are always there.
-    private bool HiddenExit(Entity e) =>
+    // A town's exits are all listed from the start: its map is not one to uncover (The Old Fields was
+    // missing in The Forest Encampment, 30 Dec 2026).
+    private bool HiddenExit(Entity e) => !InTown &&
         Try(() => e.Type, EntityType.Error) == EntityType.AreaTransition && !ExitSeen(Try(() => e.GridPosNum, Vector2.Zero)) &&
         !_knownPlaces.Contains(AreaKey(), "exit", NameOf(e, _ => null));
 
@@ -1741,7 +1745,7 @@ internal sealed partial class Navigator
         {
             // Exits seen earlier in this area and now out of the game's range.
             foreach (var kv in AreaExits())
-                if (!listedIds.Contains(kv.Key) && (ExitSeen(kv.Value.Pos) || _knownPlaces.Contains(AreaKey(), "exit", kv.Value.Name))) { items.Add(new ScanItem { Pos = kv.Value.Pos, Label = kv.Value.Name, Cat = Cat.Exits }); listedIds.Add(kv.Key); }
+                if (!listedIds.Contains(kv.Key) && (InTown || ExitSeen(kv.Value.Pos) || _knownPlaces.Contains(AreaKey(), "exit", kv.Value.Name))) { items.Add(new ScanItem { Pos = kv.Value.Pos, Label = kv.Value.Name, Cat = Cat.Exits }); listedIds.Add(kv.Key); }
         }
         if (cat == Cat.Trial) foreach (long k in _trialSpots.Keys) listedIds.Add(k);
         // Anything else seen in this instance, even before a restart, now out of range (InstanceMemory.cs).
