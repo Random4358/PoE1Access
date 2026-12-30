@@ -9,9 +9,10 @@ namespace PoE1Access;
 // The mod's sounds stay off while you talk to someone (asked for 30 Dec 2026).
 //
 // They used to stop only because something had just been read from the screen, so they came through as
-// a dialogue opened and between its pages. The game has one window for all talk, a child of its "HUD"
-// panel, shown for as long as the talk lasts: that is looked at instead. Which child it is, is known
-// from the option lists found in it (Dialogue.cs); 22 is where it was on 30 Dec 2026.
+// a dialogue opened and between its pages. The game has one place for all talk, options and pages of
+// text alike: part 7 of child 22 of its "HUD" panel (30 Dec 2026), there for as long as the talk lasts.
+// (The child itself is always shown: its part 1 is the name bar of what you face.) Where it is, is
+// checked against the option lists found in it (Dialogue.cs).
 //
 // Walking off ends a talk. Should another version of the game have something else in that place that is
 // always shown, you will have walked with it shown, and it no longer counts.
@@ -21,7 +22,7 @@ public partial class PoE1AccessCore
     private const float TalkWalkCells = 8f;
 
     private Element _hudPanel;
-    private int _talkIndex = 22;
+    private int _talkIndex = 22, _talkPart = 7;
     private long _nextTalkMs, _talkSeenMs = -100000;
     private bool _talkShown, _talkWalked;
     private Vector2 _talkFrom;
@@ -59,8 +60,8 @@ public partial class PoE1AccessCore
         if (_hudPanel == null || UiText.Name(mem, _hudPanel) != "HUD") _hudPanel = FindHudPanel();
         if (_hudPanel == null) return false;
         LearnTalkWindow();
-        Element w = _hudPanel.GetChildAtIndex(_talkIndex);
-        return w != null && w.Address != 0 && UiText.Visible(mem, w) && Kids(w).Any(k => UiText.VisibleLocal(mem, k));
+        var parts = Kids(_hudPanel.GetChildAtIndex(_talkIndex));
+        return parts.Count > _talkPart && UiText.Visible(mem, parts[_talkPart]);
     }
 
     private Element FindHudPanel()
@@ -80,13 +81,16 @@ public partial class PoE1AccessCore
         long frame = _dialogueFrame?.Address ?? 0;
         if (frame == 0 || frame == _talkLearnedFrom) return;
         _talkLearnedFrom = frame;
-        Element c = _dialogueFrame;
+        Element c = _dialogueFrame, part = null;
         for (int up = 0; up < 12 && c != null && c.Address != 0; up++)
         {
             Element of = UiText.ParentOf(Mem, c);
-            if (of == null || of.Address != _hudPanel.Address) { c = of; continue; }
+            if (of == null || of.Address != _hudPanel.Address) { part = c; c = of; continue; }
             int i = Kids(_hudPanel).ToList().FindIndex(k => k.Address == c.Address);
-            if (i >= 0 && i != _talkIndex) { PluginLog.Write($"The talk's window is part {i} of the HUD, not {_talkIndex}"); _talkIndex = i; }
+            int k7 = part == null ? -1 : Kids(c).FindIndex(k => k.Address == part.Address);
+            if (i < 0 || k7 < 0 || i == _talkIndex && k7 == _talkPart) return;
+            PluginLog.Write($"The talk is part {k7} of the HUD's child {i}, not {_talkPart} of {_talkIndex}");
+            (_talkIndex, _talkPart) = (i, k7);
             return;
         }
     }
