@@ -1334,6 +1334,7 @@ internal sealed partial class Navigator
         public string Label = ""; // a place's name
         public Cat Cat;
         public float Walk;        // unexplored ground: cells to walk to it over ground you have seen
+        public float ToExit = -1f;  // on through unseen ground to an exit not found yet; -1 without one
         public int Rank;          // and its size: 0 large ... 3 a nook (Explore.cs)
         public long ReviverId;    // an enemy that raises the dead: followed out of view (Revivers.cs)
     }
@@ -1485,6 +1486,8 @@ internal sealed partial class Navigator
         if (_instance == null || p.X < 0 || !_instance.ExitsTold.Add(id)) return;
         _instance.Dirty = true;
         if (now - _areaSinceMs < 6000 && (g - p).Length() < 40f) return;
+        _towardExit = g;
+        _exitNews = true;
         string way = DirName(ScreenDir(p, g));
         // As arriving is said, not to be cut off: "No longer cursed" cut it off after a tenth of a
         // second (29 Dec 2026).
@@ -1778,6 +1781,8 @@ internal sealed partial class Navigator
     private long _uxCacheMs = -100000;
     private Vector2 _uxCachePos = new Vector2(-1000, -1000);
 
+    private int[] _uxToExit;
+
     private List<ScanItem> UnexploredList(Vector2 p)
     {
         if (_grid == null || _seen == null) return new List<ScanItem>();
@@ -1902,6 +1907,32 @@ internal sealed partial class Navigator
                 if (_uxStamp[u] == gen) regionOf[u] = id;
         }
 
+        // How far each unseen cell is from a new exit, through unseen ground: ground that hangs together
+        // with an exit may have its nearest edge on the side away from it ("leads to a new exit, up
+        // right", then "up left" a second later, 30 Dec 2026).
+        int exitGen = ++_uxGen;
+        if (newExits.Any(x => x.Known == null))
+        {
+            if (_uxToExit == null || _uxToExit.Length != n) _uxToExit = new int[n];
+            queue.Clear();
+            foreach (var (cell, _) in newExits.Where(x => x.Known == null))
+                if (_uxStamp[cell] != exitGen) { _uxStamp[cell] = exitGen; _uxToExit[cell] = 0; queue.Enqueue(cell); }
+            while (queue.Count > 0)
+            {
+                int cur = queue.Dequeue();
+                int cx = cur % _gridW, cy = cur / _gridW;
+                foreach (var (nx, ny) in new[] { (cx + 1, cy), (cx - 1, cy), (cx, cy + 1), (cx, cy - 1) })
+                {
+                    if (!Passable(nx, ny)) continue;
+                    int ni = ny * _gridW + nx;
+                    if (_seen[ni] || _uxStamp[ni] == exitGen) continue;
+                    _uxStamp[ni] = exitGen;
+                    _uxToExit[ni] = _uxToExit[cur] + 1;
+                    queue.Enqueue(ni);
+                }
+            }
+        }
+
         // 3. One entry per stretch: edge cells of a region at least 30 cells apart, nearest first.
         var entries = new List<(int Rank, float Dist, ScanItem Item)>();
         var reps = new List<(int Region, Vector2 At)>();
@@ -1929,11 +1960,14 @@ internal sealed partial class Navigator
 
             // Counted in steps to the side and straight, a slanting way is up to 1.4 times as long.
             float walk = Math.Max((at - p).Length(), _uxWalk[seenCell] * 0.8f);
-            entries.Add((rank, (at - p).Length(), new ScanItem { Pos = at, Label = label, Cat = Cat.Unexplored, Walk = walk, Rank = rank }));
-            if (entries.Count >= 30) break;
+            entries.Add((rank, (at - p).Length(), new ScanItem { Pos = at, Label = label, Cat = Cat.Unexplored, Walk = walk, Rank = rank, ToExit = newExit && _uxStamp[unseen] == exitGen ? _uxToExit[unseen] * 0.8f : -1f }));
+            if (entries.Count >= 120) break;
         }
+        var byExit = entries.Where(e => e.Item.ToExit >= 0f).OrderBy(e => e.Item.Walk + e.Item.ToExit).FirstOrDefault().Item;
+        entries = entries.Take(30).ToList();
 
         _uxCache = entries.OrderBy(e => e.Rank).ThenBy(e => e.Dist).Take(20).Select(e => e.Item).ToList();
+        if (byExit != null && !_uxCache.Contains(byExit)) _uxCache.Add(byExit);
         _uxCacheMs = now;
         _uxCachePos = p;
         return _uxCache;
@@ -2619,7 +2653,11 @@ internal sealed partial class Navigator
 
         // Unexplored ground: the guide leads to where the unseen ground began (about 60 cells of
         // new ground on), then the list is worked out again.
-        if (ExploreMode && _guideTarget.E == null && _guideTarget.Cat == Cat.Unexplored && NothingLeftThere(now) && ExploreNext(p)) return;
+        if (ExploreMode && _guideTarget.E == null && _guideTarget.Cat == Cat.Unexplored)
+        {
+            if (ExitNews() && ExploreNext(p, true)) return;
+            if (NothingLeftThere(now) && ExploreNext(p)) return;
+        }
         if (_guideTarget.E == null && _guideTarget.Cat is Cat.Unexplored or Cat.Explored && dist < 13f)
         {
             // Explore mode: on to the next unexplored ground (Mapping.cs).

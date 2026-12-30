@@ -46,19 +46,47 @@ internal sealed partial class Navigator
         return options.OrderBy(Cost).FirstOrDefault();
     }
 
-    /// <summary>At unexplored ground the guide was leading to: the next one, or false when there is none.</summary>
-    private bool ExploreNext(Vector2 p)
+    // An exit comes first (asked for 30 Dec 2026: "it should always pick unexplored ground that goes
+    // towards the exit, not away"): one not found yet, by the way on through unseen ground; then
+    // the one last told as "New exit", as long as there is unseen ground nearer to it than you are.
+    private Vector2? _towardExit;
+    private bool _exitNews;
+    private long _exitsArea;
+    private int _exitsCount;
+
+    /// <summary>Since the last look an exit was told, or the game sent one you have not seen.</summary>
+    private bool ExitNews()
+    {
+        long area = Try(() => (long)_gc.Area.CurrentArea.Hash, 0L);
+        int count = AreaExits().Count;
+        if (area != _exitsArea) { (_exitsArea, _exitsCount, _exitNews) = (area, count, false); _towardExit = null; return false; }
+        bool news = _exitNews || count > _exitsCount;
+        (_exitsCount, _exitNews) = (count, false);
+        return news;
+    }
+
+    private ScanItem TowardExit(List<ScanItem> options, Vector2 p)
+    {
+        var hidden = options.Where(s => s.ToExit >= 0f).OrderBy(s => s.Walk + s.ToExit).FirstOrDefault();
+        if (hidden != null) return hidden;
+        if (_towardExit is not Vector2 exit) return null;
+        float off = (exit - p).Length();
+        var nearer = off < 30f ? null : options.Where(s => (PosOf(s) - exit).Length() < off - 10f).OrderBy(s => s.Walk + (PosOf(s) - exit).Length()).FirstOrDefault();
+        if (nearer == null) _towardExit = null;     // there, or all seen on that side: on as usual
+        return nearer;
+    }
+
+    /// <summary>At unexplored ground the guide was leading to: the next one, or false when there is none.
+    /// `better`: not there yet, but an exit came up.</summary>
+    private bool ExploreNext(Vector2 p, bool better = false)
     {
         _uxCache = null;
         var options = UnexploredList(p).Where(s => (PosOf(s) - p).Length() > 20f).ToList();
-        // With a quest route, ground that holds an exit you have not found comes first, as the
-        // scanner's own hint says ("leads to a new exit"), without knowing which exit it is.
-        string newExit = T("leads to a new exit", "lleva a una salida nueva");
-        var next = (!string.IsNullOrEmpty(QuestRouteNext) ? options.FirstOrDefault(s => (s.Label ?? "").IndexOf(newExit, StringComparison.OrdinalIgnoreCase) >= 0) : null)
-                   ?? ChooseNext(options, p);
+        var next = (OldWay ? null : TowardExit(options, p)) ?? ChooseNext(options, p);
+        if (better && (next == null || (PosOf(next) - _guideLastPos).Length() < 30f)) return false;    // it leads there already
         if (next == null) { _say(T("Area explored", "Área explorada")); return false; }
         // Nothing unseen is left anywhere near where you were going: a dead end, said once it shows.
-        bool deadEnd = !OldWay && (_guideLastPos - p).Length() > 13f && !options.Any(s => (PosOf(s) - _guideLastPos).Length() < DeadEndCells);
+        bool deadEnd = !OldWay && !better && (_guideLastPos - p).Length() > 13f && !options.Any(s => (PosOf(s) - _guideLastPos).Length() < DeadEndCells);
         string was = _guideName;
         _guideTarget = next;
         _scanChoice = next;
@@ -73,7 +101,15 @@ internal sealed partial class Navigator
         ResetPrompts();
         // The kind of ground is said when it is another than before.
         string next1 = was == _guideName && !OldWay ? route : $"{_guideName}, {route}";
-        SayName(deadEnd ? T($"Dead end. Next: {next1}", $"Sin salida. Siguiente: {next1}") : T($"Next: {next1}", $"Siguiente: {next1}"));
+        // A dead end is told the way a new exit is, not to be cut off, and not in the first words: it
+        // was sent to the screen reader eight times and never heard (30 Dec 2026).
+        if (deadEnd)
+        {
+            string text = T($"This way is a dead end. Next: {next1}", $"Este camino no tiene salida. Siguiente: {next1}");
+            _nameSaid = text;
+            Tell(PoE1Access.News.Arrivals, text, true, true);
+        }
+        else SayName(T($"Next: {next1}", $"Siguiente: {next1}"));
         return true;
     }
 
