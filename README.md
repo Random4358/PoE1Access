@@ -119,12 +119,22 @@ gems against each skill setup, and passives off the build. Everything is in the 
 `PoBCalc/` is a small helper that runs an installed Path of Building Community's calculations
 without its window: it loads Path of Building's LuaJIT (`lua51.dll`) and runs `driver.lua`
 (after Path of Building's `HeadlessWrapper.lua`, MIT) on the build, or on your character as the
-mod describes it from the game (`PoE1Access/PoBCalc.cs`), and the mod says the numbers.
+mod describes it from the game (`PoE1Access/PoBCalc.cs`), and the mod says the numbers. It stays
+open while it is used (`PoE1Access/PoBSession.cs`; its questions and answers are described at the
+top of `driver.lua`) and never writes in Path of Building's folder.
+
+"Path of Building, all its options" in the mod menu (`PoE1Access/PoBPages.cs`) shows Path of
+Building's own pages for your character or the build: the main skill with its part, stages and
+minion, all the numbers, the Configuration page, passives, gems, items, sets, the Calcs page with
+what each number is made of, the power report and the party. The lines, and its own windows (the
+item editor, crafting, corrupting, the timeless jewel finder, the spectre library), are made from
+the program's controls, so they follow the installed version. Your character's jewels are not read
+from the game yet.
 
 ## Crafting your own build
 
 `PoE1Access/BuildCraft.cs` asks Path of Building what one change would do, by calculating your
-character and the changed versions in one run (`PoBCalc/driver.lua`, mode `compare`): triple
+character and the changed versions (`PoBCalc/driver.lua`, `open ... quick`): triple
 tap L3 on an item (wearing it) or a passive node (taking or refunding it); L3 and right on a
 node plans it without spending a point; the "Build crafting" menu gives the plan's numbers,
 follows or copies it as a build code, and tries support gems on the calculated skill.

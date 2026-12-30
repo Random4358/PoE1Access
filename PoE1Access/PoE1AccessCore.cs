@@ -372,6 +372,7 @@ public partial class PoE1AccessCore : BaseSettingsPlugin<PoE1AccessSettings>
         try { _nav?.SaveTimes(); } catch { }   // TimeRecord.cs
         ReleaseInExileApiMutex();
         StopBackgroundLoop();
+        try { ClosePoB(); } catch { }
         try { _audio?.Dispose(); } catch { }
         try { _gameSounds?.Dispose(); } catch { }
         base.OnClose();

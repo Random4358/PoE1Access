@@ -2,23 +2,36 @@
 -- "key=value" lines. After Path of Building's own HeadlessWrapper.lua (MIT, Copyright (c) 2016
 -- David Gowor; see LICENSE-PathOfBuilding.txt).
 --
--- POBCALC_MODE "build": a build from a build code, as saved.
--- POBCALC_MODE "character": a character described by PoE1Access from the game. Its passives are
---   given with no ascendancy (the game does not say which); the ascendancy is found from the
---   ascendancy passives taken, and the build loaded again with it.
--- POBCALC_MODE "compare": POBCALC_XML is a list of character files, one path a line (the first
---   the character as it is, the others with one thing changed); each is calculated in turn and
---   its numbers written with "v1.", "v2."... before each key. Path of Building starts once.
+-- It stays open: a command a line on its input, each answered on its output with lines that begin
+-- with "@" (Path of Building prints lines of its own) and end with "@END":
+--   open <tab> build file <tab> character or build <tab> file of the choices made in the mod's menu
+--   set <tab> option <tab> value
+--   save <tab> file: the build as it is now, written there
+--   more <tab> line: what is behind it (a breakdown, a power report)
+-- "@K key value" are the main numbers, "@N ..." the program's pages as a menu (see node()).
+-- It ends when its input does, so also when the mod ends. Nothing is ever written in Path of
+-- Building's folder.
 
-local out = assert(io.open(POBCALC_OUT, "w"))
-local function put(k, v) out:write(k, "=", (tostring(v):gsub("\n", " ")), "\n") out:flush() end
+local out = io.stdout
+out:setvbuf("full")
+local function say(l) out:write("@", l, "\n") end
+local function put(k, v) say("K\t" .. k .. "\t" .. (tostring(v):gsub("[\r\n\t]", " "))) end
 
--- A headless run must not take Path of Building's first-run update.
+-- A headless run must not take Path of Building's first-run update, nor write anything there: it
+-- keeps the timeless jewels' unpacked data as files, which came out empty here and which Path of
+-- Building itself would then have read (30 Dec 2026).
 local l_open = io.open
-io.open = function(name, mode) if name == "first.run" then return nil end return l_open(name, mode) end
+io.open = function(name, mode)
+	if name == "first.run" or (mode and mode:find("[wa+]")) then return nil, "not written by PoE1Access" end
+	return l_open(name, mode)
+end
 
 arg = arg or { }
-dofile(POBCALC_DIR .. "/_SimpleGraphic.def.lua")
+assert(loadstring(PobRead(POBCALC_DIR .. "/_SimpleGraphic.def.lua"), "=SimpleGraphic"))()
+Inflate = PobInflate
+-- What it would open in a browser or put on the clipboard is given to the mod, for the clipboard.
+local function give(text) if text and text ~= "" then put("copy", (tostring(text):gsub("\r", ""):gsub("\n", "\\n"))) end end
+OpenURL, Copy = give, give
 function GetVirtualScreenSize() return 1920, 1080 end
 __callbackTable__ = { }
 function runCallback(name, ...)
@@ -37,12 +50,10 @@ dofile("Launch.lua")
 __mainObject__.continuousIntegrationMode = os.getenv("CI")
 runCallback("OnInit")
 runCallback("OnFrame")
-if __mainObject__.promptMsg then put("error", __mainObject__.promptMsg) out:close() return end
+if __mainObject__.promptMsg then put("error", __mainObject__.promptMsg) say("END") out:flush() return end
 
 local function readFile(path)
-	local f = assert(l_open(path, "r"))
-	local t = f:read("*a") f:close()
-	return t
+	return (assert(PobRead(path), "no file"):gsub("\r\n", "\n"))
 end
 
 local function load(text)
@@ -58,11 +69,104 @@ local keys = { "FullDPS", "CombinedDPS", "TotalDPS", "TotalDot", "Speed", "HitCh
 	"LightningMaximumHitTaken", "ChaosMaximumHitTaken", "LifeRegenRecovery", "MovementSpeedMod",
 	"Str", "Dex", "Int", "ReqStr", "ReqDex", "ReqInt" }
 
--- One build: loaded (again with its ascendancy for a character), its numbers written.
-local function calc(xmlText, character, prefix)
+
+local function strip(t)
+	t = tostring(t or ""):gsub("%^x%x%x%x%x%x%x", " "):gsub("%^%d", " "):gsub("%s*[\r\n]+%s*", ". "):gsub("%s+", " ")
+	return (t:gsub("^[%s.]+", ""):gsub("%s+$", ""):gsub(" ([:,%)])", "%1"):gsub("%( ", "("):gsub("%.%. ", ". "):gsub(":%. ", ": "))
+end
+
+local function recalc(build)
+	build.buildFlag = true
+	runCallback("OnFrame")
+end
+
+-- ---- Which skill ----
+-- The program itself keeps whatever skill was picked in its window. Here nobody has: first the one
+-- chosen in the mod's menu, then the followed build's ("hints"), then the one that does the most
+-- damage and is not for moving about. The biggest group of gems was taken until 30 Dec 2026, which
+-- gave Leap Slam for a Static Strike character.
+
+local function skillsOf(build)
+	local all, count = { }, { }
+	for gi, grp in ipairs(build.skillsTab.socketGroupList) do
+		if grp.enabled and grp.slotEnabled ~= false then
+			for si, sk in ipairs(grp.displaySkillList or { }) do
+				local name = sk.activeEffect and sk.activeEffect.grantedEffect and sk.activeEffect.grantedEffect.name
+				if name then
+					count[name] = (count[name] or 0) + 1
+					local types = sk.skillTypes or sk.activeEffect.grantedEffect.skillTypes or { }
+					all[#all + 1] = { group = gi, skill = si, name = name, key = name .. (count[name] > 1 and "#" .. count[name] or ""),
+						slot = grp.slot, moves = types[SkillType.Movement] or types[SkillType.Travel] or types[SkillType.Blink] }
+				end
+			end
+		end
+	end
+	return all
+end
+
+local function pick(build, s)
+	build.mainSocketGroup = s.group
+	build.skillsTab.socketGroupList[s.group].mainActiveSkill = s.skill
+	recalc(build)
+end
+
+local function damage(build)
+	local env = build.calcsTab.mainEnv
+	local o = env.minion and env.minion.output or env.player.output
+	return math.max(o.CombinedDPS or 0, env.player.output.CombinedDPS or 0)
+end
+
+local function chooseSkill(build, chosen, hints, keep)
+	local all = skillsOf(build)
+	if chosen and chosen ~= "" then
+		for _, s in ipairs(all) do if s.key == chosen then pick(build, s) return "chosen" end end
+	end
+	for _, h in ipairs(hints) do
+		for _, s in ipairs(all) do
+			if s.name:lower() == h:lower() then pick(build, s) if damage(build) > 0 then return "build" end end
+		end
+	end
+	if keep then return "saved" end
+	local best, most
+	for _, s in ipairs(all) do
+		pick(build, s)
+		local d = damage(build) * (s.moves and 0.001 or 1)
+		if not best or d > most then best, most = s, d end
+	end
+	if best then pick(build, best) end
+	return "best"
+end
+
+-- ---- What was changed in the mod's menu: "id<tab>value" lines, done again on each load ----
+
+local menu = { }        -- id -> function(value), filled as the menu is written
+local more = { }        -- id -> function(), writes what is behind a line
+local writeMenu
+
+local function choicesOf(path)
+	local list = { }
+	for line in ((path and path ~= "" and PobRead(path)) or ""):gmatch("[^\r\n]+") do
+		local id, v = line:match("^([^\t]+)\t(.*)$")
+		if id then list[#list + 1] = { id = id, value = v } end
+	end
+	return list
+end
+
+local function sameTitle(sets, order, title)
+	for _, id in ipairs(order) do if sets[id] and sets[id].title == title then return id end end
+end
+
+-- One build: loaded (again with its ascendancy for a character), its skill chosen, its settings done.
+local function open(xmlText, character, choices)
 	if latestTreeVersion then xmlText = xmlText:gsub('treeVersion="LATEST"', 'treeVersion="' .. latestTreeVersion .. '"') end
+	local hints = { }
+	for h in (xmlText:match("<!%-%-hints:(.-)%-%->") or ""):gmatch("[^|]+") do hints[#hints + 1] = h end
+	local asis = xmlText:find("<!--asis-->", 1, true) ~= nil   -- saved from here before
+	local keep = asis or xmlText:find("<!--keepskill-->", 1, true) ~= nil
+	xmlText = xmlText:gsub("<!%-%-.-%-%->", "")
 	local build = load(xmlText)
-	if character and build.spec and build.spec.tree then
+	local ascended
+	if character and not asis and build.spec and build.spec.tree then
 		local nodes = xmlText:match('nodes="([^"]*)"') or ""
 		local ascName
 		for id in nodes:gmatch("%d+") do
@@ -76,34 +180,761 @@ local function calc(xmlText, character, prefix)
 						local text = xmlText:gsub('classId="%d+"', 'classId="' .. tostring(cid) .. '"')
 						                    :gsub('ascendClassId="%d+"', 'ascendClassId="' .. tostring(aid) .. '"')
 						build = load(text)
-						put(prefix .. "Ascendancy", ascName)
+						ascended = ascName
+					end
+				end
+			end
+		end
+	elseif not character and not asis then
+		-- The gear and the settings that go with the skill set followed, where they have its name (the
+		-- program's own loadouts). A level 12 tree was calculated with level 96 gear until 30 Dec 2026.
+		local set = build.skillsTab.skillSets[build.skillsTab.activeSkillSetId]
+		local title = set and set.title
+		if title then
+			local item = sameTitle(build.itemsTab.itemSets, build.itemsTab.itemSetOrderList, title)
+			local config = sameTitle(build.configTab.configSets, build.configTab.configSetOrderList, title)
+			if item and item ~= build.itemsTab.activeItemSetId then build.itemsTab:SetActiveItemSet(item) end
+			if config and config ~= build.configTab.activeConfigSetId then build.configTab:SetActiveConfigSet(config) end
+			recalc(build)
+		end
+	end
+	local chosen
+	for _, c in ipairs(choices) do if c.id == "main" then chosen = c.value end end
+	local why = chooseSkill(build, chosen, hints, keep)
+	if #choices > 0 then
+		writeMenu(build, true)
+		for _, c in ipairs(choices) do
+			-- A setting may show only once another is on: the list is made again after each.
+			if c.id ~= "main" and menu[c.id] then
+				if pcall(menu[c.id], c.value) then recalc(build) writeMenu(build, true) end
+			end
+		end
+	end
+	return build, ascended, why
+end
+
+local function mainSkillOf(build)
+	local grp = build.skillsTab.socketGroupList[build.mainSocketGroup]
+	local s = grp and grp.displaySkillList and grp.displaySkillList[grp.mainActiveSkill or 1]
+	return s and s.activeEffect and s.activeEffect.grantedEffect and s.activeEffect.grantedEffect.name or nil
+end
+
+local function numbers(build, ascended, why)
+	local o = build.calcsTab and build.calcsTab.mainOutput
+	if not o then error("no calculations") end
+	put("ok", 1)
+	if ascended then put("Ascendancy", ascended) end
+	for _, k in ipairs(keys) do
+		if o[k] ~= nil then put(k, o[k]) end
+	end
+	put("SkillDPS", damage(build))
+	local config = build.configTab
+	put("EnemyBoss", config.input.enemyIsBoss or "None")
+	put("EnemyRare", config.input.conditionEnemyRareOrUnique and 1 or 0)
+	put("EnemyLevel", config.enemyLevel or 0)
+	put("Level", build.characterLevel or 0)
+	put("Why", why)
+	local name = mainSkillOf(build)
+	if name then put("MainSkill", name) end
+	local grp = build.skillsTab.socketGroupList[build.mainSocketGroup]
+	for _, s in ipairs(skillsOf(build)) do
+		if grp and s.group == build.mainSocketGroup and s.skill == (grp.mainActiveSkill or 1) then put("MainKey", s.key) end
+	end
+end
+
+-- ---- The program's own pages, as a menu ----
+-- "N<tab>depth<tab>id<tab>kind<tab>label<tab>value<tab>explanation<tab>choice=words|choice=words".
+-- Kinds: menu, info, more (info with something behind it), check, number, integer (may be below 0),
+-- list, do (a button), paste (a text from the clipboard). They are read off the
+-- program's own controls, so an option it gets in a later version is here as well.
+
+local showAll = false
+
+local function node(depth, id, kind, label, value, tip, list, act)
+	if act then menu[id] = act end
+	local function c(t) return (strip(t):gsub("[\t|]", " ")) end
+	local l = { }
+	for _, x in ipairs(list or { }) do l[#l + 1] = c(x[1]):gsub("=", " ") .. "=" .. c(x[2]) end
+	say("N\t" .. depth .. "\t" .. c(id) .. "\t" .. kind .. "\t" .. c(label):gsub(":$", "") .. "\t" .. c(value) .. "\t" .. c(tip) .. "\t" .. table.concat(l, "|"))
+end
+
+local function num(v) return tonumber(v) end
+local function yes(v) return v == "1" end
+
+local function shown(control)
+	local ok, r = pcall(function() return control:IsShown() end)
+	return ok and r
+end
+
+-- A control's explanation: a text, or what it draws in a tooltip.
+local function tipOf(control)
+	local ok, t = pcall(function() return control:GetProperty("tooltipText") end)
+	if ok and type(t) == "string" and t ~= "" then return t end
+	if not control.tooltipFunc then return "" end
+	local tip = new("Tooltip"):Tooltip()
+	pcall(control.tooltipFunc, tip, "BODY", control.selIndex, control.list and control.list[control.selIndex])
+	local lines = { }
+	for _, l in ipairs(tip.lines or { }) do if l.text and strip(l.text) ~= "" then lines[#lines + 1] = l.text end end
+	return table.concat(lines, "\n")
+end
+
+local function dropDown(depth, id, label, control)
+	if not control or not control.shown or #control.list == 0 then return end
+	local list = { }
+	for i, v in ipairs(control.list) do list[i] = { i, type(v) == "table" and v.label or v } end
+	node(depth, id, "list", label, control.selIndex, "", list, function(v)
+		control.selIndex = num(v)
+		control.selFunc(num(v), control.list[num(v)])
+	end)
+end
+
+local function mainSkillMenu(build)
+	local c = build.controls
+	node(1, "m-main", "menu", "Main skill", mainSkillOf(build))
+	local list, now = { { "", "Chosen by itself" } }, ""
+	for _, s in ipairs(skillsOf(build)) do
+		list[#list + 1] = { s.key, s.name .. (s.slot and ", " .. s.slot or "") }
+		if s.group == build.mainSocketGroup and s.skill == (build.skillsTab.socketGroupList[s.group].mainActiveSkill or 1) then now = s.key end
+	end
+	node(2, "main", "list", "Main skill", now, "The skill whose damage is worked out.", list, function(v)
+		for _, s in ipairs(skillsOf(build)) do if s.key == v then pick(build, s) end end
+	end)
+	dropDown(2, "part", "Skill part", c.mainSkillPart)
+	if c.mainSkillStageCount.shown then node(2, "stages", "number", "Stages", c.mainSkillStageCount.buf, "", nil, function(v) c.mainSkillStageCount:SetText(v, true) end) end
+	if c.mainSkillMineCount.shown then node(2, "mines", "number", "Active mines", c.mainSkillMineCount.buf, "", nil, function(v) c.mainSkillMineCount:SetText(v, true) end) end
+	if c.mainSkillMinion.shown and type(c.mainSkillMinion.list[1]) == "table" then
+		dropDown(2, "minion", "Minion", c.mainSkillMinion)
+		dropDown(2, "minionskill", "Minion skill", c.mainSkillMinionSkill)
+	end
+end
+
+local function statsMenu(build)
+	node(1, "m-stats", "menu", "Damage and defences")
+	for i, line in ipairs(build.controls.statBox.list) do
+		if line[1] or line[2] then node(2, "stat" .. i, "info", line[1] or line[2], line[1] and line[2] or "") end
+	end
+	for i, w in ipairs(build.controls.warnings.lines or { }) do node(2, "warning" .. i, "info", "Warning", w) end
+end
+
+-- ---- Its own windows, from their controls ----
+
+-- A group of controls (a window that has come up, the item editor) in the order they are drawn, each
+-- with its label or the one to the left of it.
+local function button(depth, id, label, tip, act) node(depth, id, "do", label, "", tip or "", nil, act) end
+
+local function controlsMenu(depth, prefix, controls, want)
+	local list = { }
+	for name, c in pairs(controls) do
+		if type(c) == "table" and c.IsShown and (not want or want(name)) and shown(c) then
+			local ok, x, y = pcall(function() return c:GetPos() end)
+			list[#list + 1] = { name = tostring(name), c = c, x = ok and tonumber(x) or 0, y = ok and tonumber(y) or 0 }
+		end
+	end
+	table.sort(list, function(a, b) if math.abs(a.y - b.y) > 6 then return a.y < b.y end if a.x ~= b.x then return a.x < b.x end return a.name < b.name end)
+	local function prop(c, k) local ok, v = pcall(function() return c:GetProperty(k) end) return ok and v or nil end
+	local before, used
+	for at, e in ipairs(list) do
+		local c, id = e.c, prefix .. e.name
+		local class = tostring(c._className)
+		local own = strip(prop(c, "label"))
+		if class == "LabelControl" then
+			if before and not used and strip(before.text) ~= "" then node(depth, before.id, "info", before.text, "") end
+			before, used = { text = own, id = id, y = e.y }, false
+		else
+			local label = own
+			local tip = tipOf(c)
+			if label == "" and before and not used and math.abs(before.y - e.y) <= 8 then label, used = before.text, true end
+			if label == "" and class:find("CheckBox") and tip ~= "" and #tip < 40 then label = tip end
+			local after = list[at + 1]
+			if label == "" and class:find("CheckBox") and after and after.c._className == "LabelControl" and math.abs(after.y - e.y) <= 8 then label = strip(prop(after.c, "label")) end
+			if label == "" then
+				label = e.name:gsub("displayItem", ""):gsub("DropDown$", ""):gsub("Drop$", ""):gsub("Edit$", ""):gsub("Check$", "")
+				label = label:gsub("(%l)(%u)", "%1 %2"):gsub("(%a)(%d)", "%1 %2"):gsub("(%d)(%a)", "%1 %2")
+				label = label:sub(1, 1):upper() .. label:sub(2)
+				if tonumber(label) then label = c.list and "List" or class:find("Edit") and "Text" or "Control " .. label end
+			end
+			if c.list and (class == "DropDownControl" or c.GetRowValue) then
+				local rows = { }
+				for i, v in ipairs(c.list) do
+					if i > 1500 then break end
+					local text = type(v) == "table" and v.label or v
+					if c.GetRowValue then local ok, t = pcall(function() return c:GetRowValue(1, i, v) end) text = ok and t or text end
+					rows[i] = { i, type(text) == "table" and "?" or text }
+				end
+				if #rows > 0 then
+					node(depth, id, "list", own ~= "" and class ~= "DropDownControl" and own or label, c.selIndex or 0, tip, rows, function(v)
+						if class == "DropDownControl" then c.selIndex = num(v) if c.selFunc then c.selFunc(num(v), c.list[num(v)]) end
+						elseif c.SelectIndex then c:SelectIndex(num(v))
+						else c.selIndex, c.selValue = num(v), c.list[num(v)] end
+					end)
+				end
+				if class ~= "DropDownControl" then
+					-- What a double click and Delete do there, and the buttons above the list.
+					if #rows > 0 and c.OnSelClick then button(depth, id .. ":use", "Take what is selected in " .. label, "", function() assert(c.selValue, "nothing is selected") c:OnSelClick(c.selIndex, c.selValue, true) end) end
+					if #rows > 0 and c.OnSelDelete then button(depth, id .. ":delete", "Delete what is selected in " .. label, "", function() assert(c.selValue, "nothing is selected") c:OnSelDelete(c.selIndex, c.selValue) end) end
+					if c.controls then controlsMenu(depth, id .. "/", c.controls, function(n) return not tostring(n):find("scroll") end) end
+				end
+			elseif class:find("Slider") then
+				node(depth, id, "number", label, math.floor((c.val or 0) * 100 + 0.5), "0 to 100 percent of the way. " .. tip, nil, function(v)
+					c.val = math.max(0, math.min(1, (num(v) or 0) / 100))
+					if c.changeFunc then c.changeFunc(c.val) end
+				end)
+			elseif class:find("CheckBox") then
+				node(depth, id, "check", label, c.state and 1 or 0, tip, nil, function(v) c.state = yes(v) if c.changeFunc then c.changeFunc(c.state) end end)
+			elseif c.SetText and c.buf then
+				local digits = c.filter == "%D" or c.filter == "^%d" or c.filterPattern == "%D"
+				node(depth, id, digits and "number" or "paste", label, c.buf, tip, nil, function(v) c:SetText((v:gsub("\\n", "\n")), true) end)
+			elseif c.onClick then
+				local on = prop(c, "enabled")
+				if on ~= false then node(depth, id, "do", label, "", tip, nil, function() c.onClick() end) end
+			end
+		end
+	end
+	if before and not used and strip(before.text) ~= "" then node(depth, before.id, "info", before.text, "") end
+end
+
+local function windowMenu(build)
+	local pop = __mainObject__.main.popups[1]
+	if pop then
+		local ok, title = pcall(function() return pop:GetProperty("title") end)
+		node(1, "m-window", "menu", "Window: " .. strip(ok and title or ""))
+		controlsMenu(2, "win:", pop.controls)
+		node(2, "win-close", "do", "Close this window", "", "", nil, function() __mainObject__.main:ClosePopup() end)
+	end
+	local tab = build.itemsTab
+	if tab.displayItem then
+		node(1, "m-edit", "menu", "Item being made: " .. strip(tab.displayItem.name))
+		for _, key in ipairs({ "enchantModLines", "implicitModLines", "explicitModLines" }) do
+			for i, l in ipairs(tab.displayItem[key] or { }) do node(2, "editline" .. key .. i, "info", l.line, "") end
+		end
+		controlsMenu(2, "edit:", tab.controls, function(n) n = tostring(n) return n:find("isplayItem") or n == "craftingSorting" end)
+	end
+end
+
+-- Long lists to pick from: letters first, then the names under each.
+local function letters(build, prefix, names)
+	local seen = { }
+	for _, n in ipairs(names) do
+		local l = n:sub(1, 1):upper()
+		if not seen[l] then seen[l] = { } end
+		table.insert(seen[l], n)
+	end
+	local order = { }
+	for l in pairs(seen) do order[#order + 1] = l end
+	table.sort(order)
+	for _, l in ipairs(order) do
+		node(1, prefix .. l, "more", l, #seen[l] .. (#seen[l] == 1 and " name" or " names"))
+		more[prefix .. l] = function()
+			table.sort(seen[l])
+			for _, n in ipairs(seen[l]) do node(1, prefix .. "=" .. n, "do", n, "") end
+		end
+	end
+end
+
+local function gemNames(want)
+	local names, seen = { }, { }
+	for _, g in pairs(data.gems) do
+		if want(g) and not seen[g.name] then seen[g.name] = true names[#names + 1] = g.name end
+	end
+	return names
+end
+
+local function addGem(build, grp, name)
+	table.insert(grp.gemList, { nameSpec = name, level = 20, quality = 0, enabled = true, enableGlobal1 = true, enableGlobal2 = true, count = 1, new = true })
+	build.skillsTab:ProcessSocketGroup(grp)
+	if not grp.gemList[#grp.gemList].gemData then
+		table.remove(grp.gemList)
+		build.skillsTab:ProcessSocketGroup(grp)
+		error("no gem of that name")
+	end
+end
+
+local function takeNode(build, id, effect)
+	local spec = build.spec
+	local n = assert(spec.nodes[id], "no such passive")
+	assert(n.path or n.alloc, "no way to that passive")
+	if effect then
+		for k, e in pairs(spec.masterySelections) do assert(e ~= effect or k == id, "you have that bonus at another mastery") end
+		spec.masterySelections[id] = effect
+	end
+	if not n.alloc then spec:AllocNode(n) else spec:BuildAllDependsAndPaths() end
+	spec:AddUndoState()
+end
+
+-- What was picked in a list that is no longer the page's: found by its name.
+local function resolve(build, id)
+	local node, effect = id:match("^take:(%d+):?(%d*)$")
+	if node then return function() takeNode(build, num(node), num(effect)) end end
+	node = id:match("^refund:(%d+)$")
+	if node then return function()
+		local n = build.spec.nodes[num(node)]
+		assert(n and n.alloc, "that passive is not taken")
+		build.spec:DeallocNode(n)
+		build.spec:AddUndoState()
+	end end
+	local slot, name = id:match("^uq:(.-):=(.+)$")
+	if slot then return function()
+		local item = assert(__mainObject__.main.uniqueDB.list[name], "no such unique")
+		item = new("Item"):Item(item.raw)
+		item:NormaliseQuality()
+		build.itemsTab:AddItem(item, true)
+		build.itemsTab:PopulateSlots()
+		build.itemsTab.slots[slot]:SetSelItemId(item.id)
+	end end
+	local group
+	group, name = id:match("^gl:(%d+):=(.+)$")
+	if group then return function() addGem(build, assert(build.skillsTab.socketGroupList[num(group)], "no such group"), name) end end
+	name = id:match("^ng:=(.+)$")
+	if name then return function()
+		local grp = { label = "", enabled = true, gemList = { } }
+		table.insert(build.skillsTab.socketGroupList, grp)
+		addGem(build, grp, name)
+	end end
+end
+
+local function treeMenu(build)
+	local spec, tab = build.spec, build.treeTab
+	node(1, "m-passives", "menu", "Passives")
+	local used, asc = spec:CountAllocNodes()
+	node(2, "points", "info", "Points used", tostring(used) .. ", ascendancy " .. tostring(asc or 0))
+	local function text(n) return table.concat(n.sd or { }, ". ") end
+	local function nodes(want)
+		local list = { }
+		for _, n in pairs(spec.nodes) do if n.dn and want(n) then list[#list + 1] = n end end
+		return list
+	end
+	local function near(id, label, want)
+		node(2, id, "more", label, "")
+		more[id] = function()
+			local list = nodes(function(n) return not n.alloc and n.path and n.pathDist and n.pathDist < 1000 and want(n) end)
+			table.sort(list, function(a, b) if a.pathDist ~= b.pathDist then return a.pathDist < b.pathDist end return a.dn < b.dn end)
+			for i, n in ipairs(list) do
+				local far = n.pathDist .. (n.pathDist == 1 and " point" or " points")
+				if n.type == "Mastery" then
+					for _, m in ipairs(n.masteryEffects or { }) do
+						local e = spec.tree.masteryEffects[m.effect]
+						if e then node(1, "take:" .. n.id .. ":" .. m.effect, "do", n.dn .. ": " .. table.concat(e.sd or e.stats or { }, ", "), far) end
+					end
+				else node(1, "take:" .. n.id, "do", n.dn, far, text(n)) end
+			end
+			if #list == 0 then node(1, "none", "info", "None", "") end
+		end
+	end
+	near("near:notable", "Take a notable, nearest first", function(n) return n.type == "Notable" and not n.ascendancyName end)
+	near("near:keystone", "Take a keystone, nearest first", function(n) return n.type == "Keystone" end)
+	near("near:next", "Take a passive next to yours", function(n) return n.pathDist == 1 and n.type ~= "Mastery" and not n.ascendancyName end)
+	near("near:mastery", "Take a mastery bonus, nearest first", function(n) return n.type == "Mastery" end)
+	near("near:socket", "Take a jewel socket, nearest first", function(n) return n.type == "Socket" end)
+	near("near:ascendancy", "Take an ascendancy passive", function(n) return n.ascendancyName ~= nil end)
+	node(2, "refunds", "more", "Give back a passive", "", "Those that hang on it go too.")
+	more["refunds"] = function()
+		local list = nodes(function(n) return n.alloc and n.type ~= "ClassStart" and n.type ~= "AscendClassStart" end)
+		table.sort(list, function(a, b) if a.dn ~= b.dn then return a.dn < b.dn end return a.id < b.id end)
+		for _, n in ipairs(list) do
+			local go = #(n.depends or { })
+			node(1, "refund:" .. n.id, "do", n.dn, go > 1 and go .. " points" or "1 point", text(n))
+		end
+		if #list == 0 then node(1, "none", "info", "None", "") end
+	end
+	button(2, "resettree", "Reset the tree", "Every passive is given back.", function() spec:ResetNodes() spec:BuildAllDependsAndPaths() spec:AddUndoState() end)
+	button(2, "jewelfinder", "Find a timeless jewel", "Path of Building's own window.", function() tab:FindTimelessJewel() end)
+	button(2, "managetrees", "Manage trees", "", function() tab:OpenSpecManagePopup() end)
+	if shown(tab.controls.versionSelect) then dropDown(2, "treeversion", "Tree version", tab.controls.versionSelect) end
+end
+
+local configList
+local function configMenu(build)
+	local tab = build.configTab
+	configList = configList or require("Modules.ConfigOptions")
+	tab.toggleConfigs = showAll
+	node(1, "m-config", "menu", "Configuration")
+	node(2, "showall", "check", "Show all configurations, also those that do not matter for this character", showAll and 1 or 0, "", nil, function(v) showAll = yes(v) end)
+	local head, written
+	for _, o in ipairs(configList) do
+		if o.section then head, written = o.section, false
+		elseif o.var and o.type and o.type ~= "text" and tab.varControls[o.var] and shown(tab.varControls[o.var]) then
+			if not written then node(2, "s-" .. head, "menu", head) written = true end
+			local tip = tipOf(tab.varControls[o.var])
+			local v, id = tab.input[o.var], "cfg:" .. o.var
+			local function set(x) tab.input[o.var] = x tab:BuildModList() tab:UpdateControls() end
+			if o.type == "check" then
+				node(3, id, "check", o.label, v and 1 or 0, tip, nil, function(x) set(yes(x)) end)
+			elseif o.type == "list" then
+				local list, now = { }, nil
+				for i, e in ipairs(o.list) do
+					local label = strip(e.label)
+					-- A map modifier is drawn as its effect with its name behind.
+					local tail = type(e.val) == "string" and #label > #e.val and label:sub(-#e.val) == e.val
+					list[i] = { tostring(e.val), tail and e.val .. ", " .. label:sub(1, -#e.val - 1) or label }
+					if e.val == v then now = tostring(e.val) end
+				end
+				node(3, id, "list", o.label, now or list[1][1], tip, list, function(x)
+					for _, e in ipairs(o.list) do if tostring(e.val) == x then set(e.val) end end
+				end)
+			else
+				local other = tab.placeholder[o.var]
+				node(3, id, o.type == "integer" and "integer" or "number", o.label, v or (other and "by itself " .. other) or "", tip, nil, function(x) set(num(x)) end)
+			end
+		end
+	end
+	node(2, "s-Custom Modifiers", "menu", "Custom Modifiers")
+	local blocks = tab.configSets[tab.activeConfigSetId].customModsList or { }
+	button(3, "newmods", "Add a group of custom modifiers", "", function() table.insert(blocks, { title = "Group " .. #blocks + 1, enabled = true, text = "" }) end)
+	for i, block in ipairs(blocks) do
+		if #blocks > 1 then button(3, "delmods:" .. i, "Delete the group " .. (block.title or i), "", function() table.remove(blocks, i) tab:BuildModList() end) end
+		node(3, "modon:" .. i, "check", "Custom modifiers " .. (block.title or i) .. ", in use", block.enabled ~= false and 1 or 0, block.text or "", nil, function(v) block.enabled = yes(v) tab:BuildModList() end)
+		node(3, "mods:" .. i, "paste", "Custom modifiers " .. (block.title or i), block.text or "", "One modifier on each line, as an item says it.", nil, function(v)
+			block.text = v:gsub("\\n", "\n") tab:BuildModList() tab:UpdateControls()
+		end)
+	end
+end
+
+local function gemsMenu(build)
+	local tab = build.skillsTab
+	node(1, "m-gems", "menu", "Skills and gems")
+	local seen = { }
+	node(2, "ng:", "more", "Add a skill, by letter", "")
+	more["ng:"] = function() letters(build, "ng:", gemNames(function(g) return g.grantedEffect and not g.grantedEffect.support end)) end
+	button(2, "managesets", "Manage skill sets", "", function() tab.controls.setManage.onClick() end)
+	for gi, grp in ipairs(tab.socketGroupList) do
+		if not grp.source then
+			local name = strip(grp.displayLabel or grp.label or "")
+			local where = grp.slot or "none"
+			seen[where] = (seen[where] or 0) + 1
+			local id = "g:" .. where .. seen[where]
+			local function touch() tab:ProcessSocketGroup(grp) end
+			node(2, id, "menu", name ~= "" and name or "Group " .. gi, grp.slot or "")
+			node(3, id .. ":on", "check", "Group in use", grp.enabled and 1 or 0, "", nil, function(v) grp.enabled = yes(v) touch() end)
+			node(3, id .. ":full", "check", "Include in Full DPS", grp.includeInFullDPS and 1 or 0, "Its damage is added to the damage of all your skills together.", nil, function(v) grp.includeInFullDPS = yes(v) touch() end)
+			if grp.includeInFullDPS then node(3, id .. ":count", "number", "Count", grp.groupCount or 1, "", nil, function(v) grp.groupCount = num(v) or 1 touch() end) end
+			for i, g in ipairs(grp.gemList) do
+				local gid = id .. ":" .. i
+				local gname = g.nameSpec or "?"
+				node(3, gid, "menu", gname, "level " .. (g.level or 1) .. ", quality " .. (g.quality or 0))
+				node(4, gid .. ":on", "check", gname .. ", in use", g.enabled and 1 or 0, "", nil, function(v) g.enabled = yes(v) touch() end)
+				node(4, gid .. ":level", "number", gname .. ", level", g.level or 1, "", nil, function(v) g.level = num(v) or 1 touch() end)
+				node(4, gid .. ":quality", "number", gname .. ", quality", g.quality or 0, "", nil, function(v) g.quality = num(v) or 0 touch() end)
+				node(4, gid .. ":count", "number", gname .. ", count", g.count or 1, "", nil, function(v) g.count = num(v) or 1 touch() end)
+				button(4, gid .. ":delete", "Remove " .. gname, "", function() table.remove(grp.gemList, i) touch() end)
+				if g.gemData and g.gemData.secondaryGrantedEffect then
+					node(4, gid .. ":g1", "check", strip(g.gemData.grantedEffect.name) .. ", its effect in use", g.enableGlobal1 and 1 or 0, "", nil, function(v) g.enableGlobal1 = yes(v) touch() end)
+					node(4, gid .. ":g2", "check", strip(g.gemData.secondaryGrantedEffect.name) .. ", its effect in use", g.enableGlobal2 and 1 or 0, "", nil, function(v) g.enableGlobal2 = yes(v) touch() end)
+				end
+			end
+			local places, place = { { "", "None" } }, grp.slot or ""
+			for _, slot in ipairs(build.itemsTab.orderedSlots) do
+				if not slot.nodeId and not slot.slotName:find("Flask") and not slot.slotName:find("Abyssal") then places[#places + 1] = { slot.slotName, slot.slotName } end
+			end
+			node(3, id .. ":slot", "list", "Socketed in", place, "", places, function(v) grp.slot = v ~= "" and v or nil touch() end)
+			if grp.slot then
+				local imbued = { { "", "None" } }
+				for _, n in ipairs(gemNames(function(g) return g.grantedEffect and g.grantedEffect.support end)) do imbued[#imbued + 1] = { n, n } end
+				table.sort(imbued, function(a, b) return a[1] < b[1] end)
+				node(3, id .. ":imbued", "list", "Imbued Support", grp.imbuedSupport or "", "", imbued, function(v)
+					if v == "" then grp.imbuedSupport, tab.imbuedSupportBySlot[grp.slot] = nil, nil
+					else
+						local gem = assert(tab:FindImbuedSupport(v), "that support cannot be imbued")
+						grp.imbuedSupport, tab.imbuedSupportBySlot[grp.slot] = gem.name, gem.grantedEffect
+					end
+					touch()
+				end)
+			end
+			node(3, "gl:" .. gi .. ":", "more", "Add a gem, by letter", "")
+			more["gl:" .. gi .. ":"] = function() letters(build, "gl:" .. gi .. ":", gemNames(function(g) return true end)) end
+			button(3, id .. ":delete", "Delete this group", "", function() table.remove(tab.socketGroupList, gi) build.mainSocketGroup = 1 end)
+			node(3, id .. ":add", "paste", "Add a gem by its name, from the clipboard", "", "Copy the gem's name first.", nil, function(v)
+				addGem(build, grp, strip(v))
+			end)
+		end
+	end
+end
+
+local function itemsMenu(build)
+	local tab = build.itemsTab
+	node(1, "m-items", "menu", "Items and flasks")
+	node(2, "swap", "check", "Use the second weapon set", tab.activeItemSet.useSecondWeaponSet and 1 or 0, "", nil, function(v)
+		tab.activeItemSet.useSecondWeaponSet = yes(v)
+	end)
+	for _, slot in ipairs(tab.orderedSlots) do
+		if shown(slot) and not slot.inactive and (not slot.nodeId or build.spec.allocNodes[slot.nodeId]) then
+			local item = tab.items[slot.selItemId]
+			local list = { { 0, "None" } }
+			for _, id in ipairs(tab.itemOrderList) do
+				local it = tab.items[id]
+				if it and tab:IsItemValidForSlot(it, slot.slotName) then list[#list + 1] = { id, it.name } end
+			end
+			local lines = { }
+			if item then
+				for _, key in ipairs({ "enchantModLines", "implicitModLines", "explicitModLines" }) do
+					for _, l in ipairs(item[key] or { }) do lines[#lines + 1] = l.line end
+				end
+			end
+			if item or #list > 1 then
+				if slot.controls.activate and item then
+					node(2, "flask:" .. slot.slotName, "check", (slot.label or slot.slotName) .. " in use, " .. strip(item.name), slot.active and 1 or 0, table.concat(lines, ". "), nil, function(v)
+						slot.active = yes(v)
+						slot.controls.activate.state = slot.active
+						tab.activeItemSet[slot.slotName].active = slot.active
+					end)
+				end
+				node(2, "item:" .. slot.slotName, "list", slot.label or slot.slotName, slot.selItemId, table.concat(lines, ". "), list, function(v)
+					slot:SetSelItemId(num(v))
+				end)
+			end
+			if item then
+				button(2, "edititem:" .. slot.slotName, "Change " .. (slot.label or slot.slotName) .. ": " .. strip(item.name), "Quality, influence, modifiers, enchantment, corruption and the rest, in Path of Building's item editor.", function()
+					local copy = new("Item"):Item(item:BuildRaw())
+					copy.id = item.id
+					tab:SetDisplayItem(copy)
+				end)
+			end
+			local uq = "uq:" .. slot.slotName .. ":"
+			node(2, uq, "more", "Unique for " .. (slot.label or slot.slotName) .. ", by letter", "")
+			more[uq] = function()
+				local names = { }
+				for n, it in pairs(__mainObject__.main.uniqueDB.list) do if tab:IsItemValidForSlot(it, slot.slotName) then names[#names + 1] = n end end
+				letters(build, uq, names)
+			end
+		end
+	end
+	button(2, "craftitem", "Craft an item", "Path of Building's own window: rarity, type and base, then its modifiers.", function() tab.controls.craftDisplayItem.onClick() end)
+	button(2, "manageitemsets", "Manage item sets", "", function() tab.controls.setManage.onClick() end)
+	node(2, "additem", "paste", "Add an item from the clipboard", "", "Copy an item in the game or on a web page first. It is then in the list of each slot it fits.", nil, function(v)
+		local item = new("Item"):Item((v:gsub("\\n", "\n")))
+		assert(item.base, "that is not an item")
+		tab:AddItem(item, true)
+		tab:PopulateSlots()
+	end)
+end
+
+local function setsMenu(build)
+	node(1, "m-tree", "menu", "Level, tree and sets")
+	node(2, "level", "number", "Character level", build.characterLevel, "", nil, function(v) build.controls.characterLevel:SetText(v, true) end)
+	node(2, "autolevel", "check", "Level worked out from the points spent", build.characterLevelAutoMode and 1 or 0, "", nil, function(v) build.characterLevelAutoMode = yes(v) build.configTab:BuildModList() end)
+	dropDown(2, "class", "Class", build.controls.classDrop)
+	dropDown(2, "bloodline", "Second ascendancy", build.controls.secondaryAscendDrop)
+	button(2, "spectres", "Spectre library", "Path of Building's own window.", function() build:OpenSpectreLibrary() end)
+	button(2, "manageconfigs", "Manage configuration sets", "", function() build.configTab.controls.setManage.onClick() end)
+	local cls = build.spec.curClass
+	if cls and cls.classes then
+		local list = { { 0, "None" } }
+		for id = 1, 20 do if cls.classes[id] then list[#list + 1] = { id, cls.classes[id].name } end end
+		node(2, "ascendancy", "list", "Ascendancy", build.spec.curAscendClassId or 0, "", list, function(v) build.spec:SelectAscendClass(num(v)) build.spec:AddUndoState() end)
+	end
+	if #build.treeTab.specList > 1 then
+		local list = { }
+		for i, sp in ipairs(build.treeTab.specList) do list[i] = { i, sp.title or "Default" } end
+		node(2, "spec", "list", "Passive tree", build.treeTab.activeSpec, "", list, function(v) build.treeTab:SetActiveSpec(num(v)) end)
+	end
+	-- The program's loadouts: a tree, a skill set, an item set and a configuration of the same name.
+	local titles = { }
+	for i, sp in ipairs(build.treeTab.specList) do
+		if sp.title and sameTitle(build.skillsTab.skillSets, build.skillsTab.skillSetOrderList, sp.title) then titles[#titles + 1] = { i, sp.title } end
+	end
+	if #titles > 1 then
+		node(2, "loadout", "list", "Loadout: tree, skills, items and configuration together", build.treeTab.activeSpec, "", titles, function(v)
+			local title = build.treeTab.specList[num(v)].title
+			build.treeTab:SetActiveSpec(num(v))
+			for _, x in ipairs({ { build.skillsTab, "skillSets", "skillSetOrderList", "SetActiveSkillSet" }, { build.itemsTab, "itemSets", "itemSetOrderList", "SetActiveItemSet" }, { build.configTab, "configSets", "configSetOrderList", "SetActiveConfigSet" } }) do
+				local id = sameTitle(x[1][x[2]], x[1][x[3]], title)
+				if id then x[1][x[4]](x[1], id) end
+			end
+		end)
+	end
+	local function sets(id, label, tab, all, order, active, set)
+		if #tab[order] < 2 then return end
+		local list = { }
+		for i, k in ipairs(tab[order]) do list[i] = { k, tab[all][k].title or "Default" } end
+		node(2, id, "list", label, tab[active], "", list, function(v) tab[set](tab, num(v)) end)
+	end
+	sets("skillset", "Skill set", build.skillsTab, "skillSets", "skillSetOrderList", "activeSkillSetId", "SetActiveSkillSet")
+	sets("itemset", "Item set", build.itemsTab, "itemSets", "itemSetOrderList", "activeItemSetId", "SetActiveItemSet")
+	sets("configset", "Configuration set", build.configTab, "configSets", "configSetOrderList", "activeConfigSetId", "SetActiveConfigSet")
+end
+
+local buffModes = { { "UNBUFFED", "Unbuffed: as in town" }, { "BUFFED", "Buffed: your auras and buffs" }, { "COMBAT", "In Combat: charges and combat buffs too" }, { "EFFECTIVE", "Effective DPS: curses and the enemy too" } }
+
+-- What a number of the Calcs page is made of, as clicking it there shows.
+local function breakdown(build, row)
+	local tab, n = build.calcsTab, 0
+	local function line(label, value) n = n + 1 node(1, "b" .. n, "info", label, value) end
+	for _, col in ipairs(row) do
+		if #col > 0 and tab:CheckFlag(col) then
+			local b = tab.controls.breakdown
+			b.sourceData = nil
+			b:SetBreakdownData(col, true)
+			for _, sec in ipairs(b.shown and b.sectionList or { }) do
+				if sec.label then line(sec.label, "") end
+				if sec.type == "TEXT" then
+					for _, l in ipairs(sec.lines) do if strip(l) ~= "" then line(l, "") end end
+				elseif sec.type == "TABLE" then
+					for _, r in ipairs(sec.rowList) do
+						local parts = { }
+						for _, c in ipairs(sec.colList) do
+							local v = r[c.key] and strip(r[c.key]) or ""
+							if v ~= "" then parts[#parts + 1] = (c.label and strip(c.label) ~= "" and strip(c.label) .. " " or "") .. v end
+						end
+						line(table.concat(parts, ", "), "")
+					end
+					if sec.footer then line(sec.footer, "") end
+				end
+			end
+			b:SetBreakdownData()
+		end
+	end
+	if n == 0 then line("Nothing more", "") end
+end
+
+-- The Tree page's power report: the passives not taken that add most to one number, for each point
+-- on the way. Path of Building works out every passive within reach.
+local powerDepth = 10
+local function powerMenu(build)
+	node(1, "m-power", "menu", "Power report: the best passives for a number")
+	node(2, "powerdepth", "number", "How many points away to look", powerDepth, "Fewer is faster.", nil, function(v) powerDepth = math.max(1, num(v) or 10) end)
+	for _, st in ipairs(data.powerStatList) do
+		if st.stat and not st.ignoreForNodes then
+			local id = "power:" .. st.stat
+			node(2, id, "more", st.label, "")
+			more[id] = function()
+				local tab = build.calcsTab
+				tab.powerStat, tab.nodePowerMaxDepth, tab.powerMax = st, powerDepth, nil
+				tab:PowerBuilder()
+				local list = { }
+				for _, r in ipairs(build.treeTab:BuildPowerReportList(st)) do
+					if not r.allocated and type(r.pathDist) == "number" and r.pathDist <= powerDepth and r.pathPower and r.pathPower > 0 then list[#list + 1] = r end
+				end
+				table.sort(list, function(a, b) return a.pathPower > b.pathPower end)
+				for i = 1, math.min(40, #list) do
+					local r = list[i]
+					node(1, "p" .. i, "info", r.name, strip(r.pathPowerStr) .. " a point, " .. r.pathDist .. (r.pathDist == 1 and " point" or " points") .. " away", table.concat(r.sd or { }, ". "))
+				end
+				if #list == 0 then node(1, "p0", "info", "No passive that near adds to it", "") end
+			end
+		end
+	end
+end
+
+local partyBoxes = { { "PartyMemberStats", "Party Member Stats", "editPartyMemberStats" }, { "Aura", "Auras", "editAuras" }, { "Curse", "Curses", "editCurses" },
+	{ "Warcry Skills", "Warcry Skills", "editWarcries" }, { "Link Skills", "Link Skills", "editLinks" }, { "EnemyConditions", "Enemy Conditions", "enemyCond" }, { "EnemyMods", "Enemy Modifiers", "enemyMods" } }
+local function partyMenu(build)
+	local tab = build.partyTab
+	node(1, "m-party", "menu", "Party: what others give you")
+	node(2, "party:code", "paste", "Add a party member from a build code", "", "It must have been exported with support in Path of Building.", nil, function(v)
+		tab.controls.importCodeIn:SetText(v, true)
+		assert(tab.importCodeValid, strip(tab.importCodeDetail))
+		tab.controls.importCodeGo.onClick()
+	end)
+	for _, b in ipairs(partyBoxes) do
+		node(2, "party:" .. b[1], "paste", b[2], tab.controls[b[3]].buf or "", "", nil, function(v)
+			tab:Load({ attrib = { }, { elem = "ImportedBuffs", attrib = { name = b[1] }, (v:gsub("\\n", "\n")) } })
+		end)
+	end
+end
+
+local function calcsMenu(build)
+	local tab = build.calcsTab
+	node(1, "m-calcs", "menu", "Calculations")
+	node(2, "mode", "list", "Calculation Mode", tab.input.misc_buffMode or "EFFECTIVE", "For the numbers of this page only.", buffModes, function(v) tab.input.misc_buffMode = v end)
+	if not tab.calcsEnv then return end
+	local actor = tab.input.showMinion and tab.calcsEnv.minion or tab.calcsEnv.player
+	if tab.calcsEnv.minion then node(2, "showminion", "check", "Show Minion Stats", tab.input.showMinion and 1 or 0, "", nil, function(v) tab.input.showMinion = yes(v) end) end
+	for si, section in ipairs(tab.sectionList) do
+		if tab:CheckFlag(section) and not section.hasControls then
+			local written = false
+			for subi, sub in ipairs(section.subSection) do
+				local extra = sub.data.extra and select(2, pcall(formatCalcStr, sub.data.extra, actor))
+				for ri, row in ipairs(sub.data) do
+					if row.label and tab:CheckFlag(row) then
+						local vals = { }
+						for ci, col in ipairs(row) do
+							if col.format and tab:CheckFlag(col) then
+								local ok, text = pcall(formatCalcStr, col.format, actor, col)
+								text = ok and strip(text) or ""
+								if text ~= "" then vals[#vals + 1] = text end
+							end
+						end
+						if #vals > 0 then
+							local cid = "c" .. si .. "-" .. subi .. "-" .. ri
+							local behind = false
+							for _, col in ipairs(row) do for _, d in ipairs(col) do if d.breakdown or d.modName then behind = true end end end
+							if behind then more[cid] = function() breakdown(build, row) end end
+							if not written then node(2, "c" .. si, "menu", section.subSection[1].label, type(extra) == "string" and extra or "") written = true end
+							node(3, cid, behind and "more" or "info", (subi > 1 and sub.label .. ", " or "") .. row.label, table.concat(vals, ", "))
+						end
 					end
 				end
 			end
 		end
 	end
-	local o = build.calcsTab and build.calcsTab.mainOutput
-	if not o then put(prefix .. "error", "no calculations") return end
-	put(prefix .. "ok", 1)
-	for _, k in ipairs(keys) do
-		if o[k] ~= nil then put(prefix .. k, o[k]) end
-	end
-	local grp = build.skillsTab and build.skillsTab.socketGroupList and build.skillsTab.socketGroupList[build.mainSocketGroup]
-	if grp and grp.displaySkillList and grp.displaySkillList[grp.mainActiveSkill or 1] then
-		local s = grp.displaySkillList[grp.mainActiveSkill or 1]
-		if s.activeEffect and s.activeEffect.grantedEffect then put(prefix .. "MainSkill", s.activeEffect.grantedEffect.name) end
+end
+
+-- The Calcs page has a skill of its own: here it is always the main one.
+local function calcsFollow(build)
+	local grp = build.skillsTab.socketGroupList[build.mainSocketGroup]
+	if not grp then return end
+	build.calcsTab.input.skill_number = build.mainSocketGroup
+	grp.mainActiveSkillCalcs = grp.mainActiveSkill
+	for _, sk in ipairs(grp.displaySkillList or { }) do
+		local src = sk.activeEffect and sk.activeEffect.srcInstance
+		if src then
+			for _, k in ipairs({ "skillPart", "skillStageCount", "skillMineCount", "skillMinion", "skillMinionItemSet", "skillMinionSkill" }) do src[k .. "Calcs"] = src[k] end
+		end
 	end
 end
 
-if POBCALC_MODE == "compare" then
-	local i = 0
-	for path in readFile(POBCALC_XML):gmatch("[^\r\n]+") do
-		i = i + 1
-		local ok, err = pcall(calc, readFile(path), true, "v" .. i .. ".")
-		if not ok then put("v" .. i .. ".error", err) end
+function writeMenu(build, quiet)
+	menu, more = { }, { }
+	local keepSay = say
+	if quiet then say = function() end end
+	local failed = { }
+	for _, page in ipairs({ { "window", windowMenu }, { "main skill", mainSkillMenu }, { "stats", statsMenu }, { "configuration", configMenu }, { "passives", treeMenu }, { "gems", gemsMenu }, { "items", itemsMenu }, { "sets", setsMenu }, { "calculations", calcsMenu }, { "power report", powerMenu }, { "party", partyMenu } }) do
+		if not (quiet and (page[2] == calcsMenu or page[2] == statsMenu)) then
+			local ok, err = pcall(page[2], build)
+			if not ok then failed[#failed + 1] = page[1] .. ": " .. tostring(err) end
+		end
 	end
-	put("ok", 1)
-else
-	calc(readFile(POBCALC_XML), POBCALC_MODE == "character", "")
+	if quiet and build.calcsTab.calcsEnv then 
+		menu["mode"] = function(v) build.calcsTab.input.misc_buffMode = v end
+		menu["showminion"] = function(v) build.calcsTab.input.showMinion = yes(v) end
+	end
+	say = keepSay
+	for _, f in ipairs(failed) do say("W\t" .. strip(f)) end
 end
-out:close()
+
+say("READY") out:flush()
+local build, ascended, why
+for line in io.stdin:lines() do
+	line = line:gsub("\r", "")
+	local a, b, c, d = line:match("^([^\t]*)\t?([^\t]*)\t?([^\t]*)\t?(.*)$")
+	local ok, err = pcall(function()
+		if a == "open" then
+			showAll = false
+			menu, more = { }, { }
+			while __mainObject__.main.popups[1] do __mainObject__.main:ClosePopup() end
+			build, ascended, why = open(readFile(b), c ~= "build", choicesOf(d))
+		elseif not build then error("nothing open")
+		elseif a == "set" then
+			local value = line:match("^[^\t]*\t[^\t]*\t(.*)$") or ""
+			if b == "main" and value == "" then why = chooseSkill(build, nil, { }, false)
+			else
+				assert(menu[b] or resolve(build, b), "no such option: " .. b)(value)
+				if b == "main" then why = "chosen"
+				elseif why ~= "chosen" and (b == "loadout" or b == "skillset") then recalc(build) why = chooseSkill(build, nil, { }, false) end
+			end
+		elseif a == "save" then
+			assert(PobWrite(b, (assert(build:SaveDB("PoE1Access"), "it could not be saved"))), "it could not be written")
+			return
+		elseif a == "more" then
+			assert(more[b], "nothing behind it")()
+			return
+		end
+		calcsFollow(build)
+		recalc(build)
+		local bad = __mainObject__.promptMsg
+		if bad then __mainObject__.promptMsg = nil error(bad) end
+		numbers(build, ascended, why)
+		if a ~= "open" or c ~= "quick" then writeMenu(build) end
+	end)
+	if not ok then put("error", strip(err):gsub("^driver:%d+: ", "")) end
+	say("END") out:flush()
+end

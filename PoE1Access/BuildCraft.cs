@@ -49,69 +49,23 @@ public partial class PoE1AccessCore
 
     // ---- Comparing versions of your character ----
 
+    /// <summary>Your character as it is first, then with one thing changed: all with your choices
+    /// (PoBPages.cs), and all about the same skill, the first one's.</summary>
     private void RunPoBCompare(List<string> xmls, Func<List<Dictionary<string, string>>, string> words)
     {
-        string pob = PoBFolder();
-        if (pob == null) { Say(T("Path of Building Community is not installed. Install it from its GitHub page, then try again.", "Path of Building Community no está instalado. Instálalo desde su página de GitHub y vuelve a intentarlo."), true); return; }
-        string exe = AppFile(Path.Combine("pobcalc", "PoBCalc.exe"));
-        string driver = AppFile(Path.Combine("pobcalc", "driver.lua"));
-        if (!File.Exists(exe) || !File.Exists(driver)) { Say(T("The mod's Path of Building helper is missing. Reinstall the mod.", "Falta el ayudante de Path of Building del mod. Reinstala el mod."), true); return; }
-        if (_pobRunning) { Say(T("Path of Building is still calculating.", "Path of Building aún está calculando."), true); return; }
-        _pobRunning = true;
-        Say(T("Asking Path of Building.", "Preguntando a Path of Building."), true);
-        Task.Run(() =>
+        var choices = PoBChoices("character").ToList();
+        string hints = SkillHints();
+        AskPoB(T("Asking Path of Building.", "Preguntando a Path of Building."), s =>
         {
-            string dir = Path.Combine(Path.GetTempPath(), "poe1access-pob-compare");
-            try
+            _pobOpenKind = null;
+            var results = new List<Dictionary<string, string>>();
+            foreach (string xml in xmls)
             {
-                Directory.CreateDirectory(dir);
-                var paths = new List<string>();
-                for (int i = 0; i < xmls.Count; i++)
-                {
-                    string f = Path.Combine(dir, "v" + (i + 1) + ".xml");
-                    File.WriteAllText(f, xmls[i], new UTF8Encoding(false));
-                    paths.Add(f);
-                }
-                string list = Path.Combine(dir, "list.txt"), outFile = Path.Combine(dir, "out.txt");
-                File.WriteAllLines(list, paths);
-                File.Delete(outFile);
-                var psi = new ProcessStartInfo(exe) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
-                foreach (string a in new[] { pob, driver, list, outFile, "compare" }) psi.ArgumentList.Add(a);
-                using var p = Process.Start(psi);
-                p.StandardOutput.ReadToEndAsync();
-                var errText = p.StandardError.ReadToEndAsync();
-                if (!p.WaitForExit(30000 + 15000 * xmls.Count)) { try { p.Kill(); } catch { } throw new Exception("it took too long"); }
-                var results = Enumerable.Range(0, xmls.Count).Select(_ => new Dictionary<string, string>()).ToList();
-                var top = new Dictionary<string, string>();
-                if (File.Exists(outFile))
-                    foreach (string line in File.ReadAllLines(outFile))
-                    {
-                        int eq = line.IndexOf('=');
-                        if (eq <= 0) continue;
-                        string key = line.Substring(0, eq), value = line.Substring(eq + 1);
-                        int dot = key.IndexOf('.');
-                        if (key.StartsWith("v") && dot > 1 && int.TryParse(key.Substring(1, dot - 1), out int vi) && vi >= 1 && vi <= results.Count)
-                            results[vi - 1][key.Substring(dot + 1)] = value;
-                        else top[key] = value;
-                    }
-                if (top.TryGetValue("error", out string err)) throw new Exception(err.Replace("^1", "").Replace("^0", "").Replace("^8", "").Trim());
-                string bad = results.Select(r => r.TryGetValue("error", out string e) ? e : null).FirstOrDefault(e => e != null);
-                if (!top.ContainsKey("ok") || bad != null || !results[0].ContainsKey("ok"))
-                {
-                    string err2 = bad ?? "";
-                    try { if (err2.Length == 0 && errText.Wait(2000)) err2 = errText.Result.Trim(); } catch { }
-                    if (err2.Length > 300) err2 = err2.Substring(0, 300);
-                    throw new Exception("no result, exit code " + p.ExitCode + (err2.Length > 0 ? ": " + err2 : ""));
-                }
-                PluginLog.Write("Path of Building compare: " + string.Join(" || ", results.Select(r => string.Join(", ", r.Where(kv => kv.Key is "CombinedDPS" or "FullDPS" or "Life" or "TotalEHP").Select(kv => kv.Key + "=" + kv.Value)))));
-                _pobSay = words(results);
+                results.Add(OpenInPoB(s, xml + hints, "quick", choices).Numbers);
+                if (results.Count == 1 && results[0].TryGetValue("MainKey", out string key)) { Remember(choices, "main", key); _pobMainKey = key; }
             }
-            catch (Exception ex)
-            {
-                PluginLog.Write("Path of Building compare failed: " + ex.Message);
-                _pobSay = T($"Path of Building could not calculate: {ex.Message}", $"Path of Building no pudo calcular: {ex.Message}");
-            }
-            finally { _pobRunning = false; }
+            PluginLog.Write("Path of Building compare: " + string.Join(" || ", results.Select(r => string.Join(", ", r.Where(kv => kv.Key is "MainKey" or "SkillDPS" or "FullDPS" or "Life" or "TotalEHP").Select(kv => kv.Key + "=" + kv.Value)))));
+            return words(results);
         });
     }
 
@@ -364,10 +318,26 @@ public partial class PoE1AccessCore
     {
         var m = CharacterModel();
         if (m == null || m.Groups.Count == 0) { Say(T("No socketed skills found. Enter the game with your character first.", "No hay habilidades engarzadas. Entra antes en el juego con tu personaje."), true); return; }
-        var choices = Enumerable.Range(1, m.Groups.Count).Where(i => m.Groups[i - 1].Gems.Any(x => !x.Support)).ToList();
-        int at = choices.IndexOf(_pobMainChoice);
-        _pobMainChoice = at < 0 ? choices.FirstOrDefault() : at + 1 < choices.Count ? choices[at + 1] : 0;
+        var choices = SkillKeys(m.Groups);
+        int at = choices.IndexOf(ChosenMainSkill() ?? "");
+        KeepPoBChoice("character", "main", at < 0 ? choices.FirstOrDefault() ?? "" : at + 1 < choices.Count ? choices[at + 1] : "");
+        if (_pobOpenKind == "character") _pobOpenKind = null;
+        _pobMainKey = null;
         Say(DescribeMainSkill(), true);
+    }
+
+    /// <summary>Your skills as Path of Building's helper calls them: by name, a second one of the
+    /// same name with "#2".</summary>
+    private static List<string> SkillKeys(List<(string Slot, List<PoBGem> Gems)> groups)
+    {
+        var count = new Dictionary<string, int>();
+        var keys = new List<string>();
+        foreach (var gem in groups.SelectMany(g => g.Gems).Where(g => !g.Support))
+        {
+            count[gem.Name] = count.TryGetValue(gem.Name, out int n) ? n + 1 : 1;
+            keys.Add(count[gem.Name] > 1 ? gem.Name + "#" + count[gem.Name] : gem.Name);
+        }
+        return keys;
     }
 
     private string DescribeMainSkill()
@@ -375,7 +345,7 @@ public partial class PoE1AccessCore
         var m = CharacterModel();
         if (m == null) return T("Skill Path of Building calculates: enter the game first", "Habilidad que calcula Path of Building: entra antes en el juego");
         string name = MainSkillName(m, m.MainGroup);
-        return _pobMainChoice <= 0
+        return string.IsNullOrEmpty(ChosenMainSkill())
             ? T($"Skill Path of Building calculates: by itself, now {name}", $"Habilidad que calcula Path of Building: automática, ahora {name}")
             : T($"Skill Path of Building calculates: {name}", $"Habilidad que calcula Path of Building: {name}");
     }

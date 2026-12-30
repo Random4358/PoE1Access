@@ -22,14 +22,16 @@ namespace PoE1Access;
 // Path of Building's own numbers, said: the followed build's (from its build code) or your
 // character's (described to Path of Building from the game: class, level, passives, worn gear
 // with its modifiers, and socketed gems). Path of Building Community must be installed; its
-// calculations run without its window in app\pobcalc\PoBCalc.exe, a few seconds, while you play.
-// Your character's numbers are close, not exact: jewels, mastery choices, the pantheon and the
-// configuration (such as charges or the enemy) are not given.
+// calculations run without its window in app\pobcalc\PoBCalc.exe (PoBSession.cs), while you play.
+// Its pages, with every option, are in PoBPages.cs. Your character's numbers are close, not exact:
+// jewels, the bandits and the pantheon are not read; the last two, charges and all else about the
+// moment are set on the Configuration page.
 public partial class PoE1AccessCore
 {
     private volatile string _pobSay;
     private volatile bool _pobRunning;
     private Dictionary<string, string> _pobBuildResult;
+    private string _pobBuildResultOf;
     private string _buildXml;
 
     // Where Path of Building Community is installed: where its installer recorded it in the
@@ -116,11 +118,14 @@ public partial class PoE1AccessCore
         if (pf.Length > 0) yield return Path.Combine(pf, "Path of Building Community");
     }
 
-    private void CalculateBuildWithPoB()
+    /// <summary>The followed build with the tree and skill set followed, not only the ones it was
+    /// saved on, and which skill it is about: its author's pick on the set it was saved on, else the
+    /// one the set is named after.</summary>
+    private string FollowedBuildXml()
     {
-        if (_build == null || _buildXml == null) { Say(NoBuildText(), true); return; }
-        // The tree and skill set followed, not only the ones the build was saved on.
+        if (_build == null || _buildXml == null) return null;
         string xml = _buildXml;
+        bool saved = _buildSkillSet == _build.ActiveSkillSet;
         try
         {
             var doc = XDocument.Parse(_buildXml);
@@ -133,7 +138,32 @@ public partial class PoE1AccessCore
             xml = doc.ToString();
         }
         catch { }
-        RunPoB(xml, "build", T($"The build, {SpecName(FollowedSpec())}", $"La build, {SpecName(FollowedSpec())}"));
+        return xml + (saved ? "\n<!--keepskill-->" : SkillHints());
+    }
+
+    /// <summary>The followed skill set's skills that it, or the tree, is named after ("Lvl 12-32
+    /// (Static Strike)"), for Path of Building's helper to calculate one of them.</summary>
+    private string SkillHints()
+    {
+        var names = Try(HintedSkills, null);
+        return names == null || names.Count == 0 ? "" : "\n<!--hints:" + string.Join("|", names) + "-->";
+    }
+
+    private List<string> HintedSkills()
+    {
+        if (_build == null || _buildSkillSet >= _build.SkillSets.Count) return new List<string>();
+        int spec = FollowedSpec();
+        return SkillsNamed(_build.SkillSets[_buildSkillSet].Title + " " + (spec >= 0 && spec < _build.Specs.Count ? _build.Specs[spec].Title : ""),
+                           _build.SkillSets[_buildSkillSet].Groups.Where(g => g.Enabled).SelectMany(g => g.Gems).Where(g => g.Enabled && !g.Support).Select(g => g.Name));
+    }
+
+    private static List<string> SkillsNamed(string title, IEnumerable<string> skills) =>
+        skills.Where(n => n.Length > 2 && title.IndexOf(n, StringComparison.OrdinalIgnoreCase) >= 0).Distinct().OrderByDescending(n => n.Length).ToList();
+
+    private void CalculateBuildWithPoB()
+    {
+        if (_build == null || _buildXml == null) { Say(NoBuildText(), true); return; }
+        RunPoB(PoBXml("build"), "build", T($"The build, {SpecName(FollowedSpec())}", $"La build, {SpecName(FollowedSpec())}"));
     }
 
     private void CalculateCharacterWithPoB()
@@ -146,76 +176,34 @@ public partial class PoE1AccessCore
         RunPoB(xml, "character", T($"Your character, {against}", $"Tu personaje, {against}"));
     }
 
-    private void RunPoB(string xml, string mode, string who)
+    private void RunPoB(string xml, string kind, string who)
     {
-        string pob = PoBFolder();
-        if (pob == null) { Say(T("Path of Building Community is not installed. Install it from its GitHub page, then try again.", "Path of Building Community no está instalado. Instálalo desde su página de GitHub y vuelve a intentarlo."), true); return; }
-        string exe = AppFile(Path.Combine("pobcalc", "PoBCalc.exe"));
-        string driver = AppFile(Path.Combine("pobcalc", "driver.lua"));
-        if (!File.Exists(exe) || !File.Exists(driver)) { Say(T("The mod's Path of Building helper is missing. Reinstall the mod.", "Falta el ayudante de Path of Building del mod. Reinstala el mod."), true); return; }
-        if (_pobRunning) { Say(T("Path of Building is still calculating.", "Path of Building aún está calculando."), true); return; }
-        _pobRunning = true;
-        Say(T("Calculating with Path of Building.", "Calculando con Path of Building."), true);
-        PluginLog.Write("Path of Building: calculating " + mode);
-        Task.Run(() =>
+        var choices = PoBChoices(kind).ToList();
+        string mark = BuildMark();
+        AskPoB(T("Calculating with Path of Building.", "Calculando con Path of Building."), s =>
         {
-            string xmlFile = Path.Combine(Path.GetTempPath(), "poe1access-pob-" + mode + ".xml");
-            string outFile = Path.Combine(Path.GetTempPath(), "poe1access-pob-" + mode + ".txt");
-            try
-            {
-                File.WriteAllText(xmlFile, xml, new UTF8Encoding(false));
-                File.Delete(outFile);
-                var psi = new ProcessStartInfo(exe)
-                {
-                    UseShellExecute = false, CreateNoWindow = true,
-                    RedirectStandardOutput = true, RedirectStandardError = true,
-                };
-                foreach (string a in new[] { pob, driver, xmlFile, outFile, mode }) psi.ArgumentList.Add(a);
-                using var p = Process.Start(psi);
-                p.StandardOutput.ReadToEndAsync();
-                var errText = p.StandardError.ReadToEndAsync();
-                if (!p.WaitForExit(90000)) { try { p.Kill(); } catch { } throw new Exception("it took too long"); }
-                var result = new Dictionary<string, string>();
-                if (File.Exists(outFile))
-                    foreach (string line in File.ReadAllLines(outFile))
-                    {
-                        int eq = line.IndexOf('=');
-                        if (eq > 0) result[line.Substring(0, eq)] = line.Substring(eq + 1);
-                    }
-                if (result.TryGetValue("error", out string err)) throw new Exception(err.Replace("^1", "").Replace("^0", "").Replace("^8", "").Trim());
-                if (!result.ContainsKey("ok"))
-                {
-                    string err2 = "";
-                    try { err2 = errText.Wait(2000) ? errText.Result.Trim() : ""; } catch { }
-                    if (err2.Length > 300) err2 = err2.Substring(0, 300);
-                    throw new Exception("no result, exit code " + p.ExitCode + (err2.Length > 0 ? ": " + err2 : ""));
-                }
-                PluginLog.Write("Path of Building " + mode + ": " + string.Join(", ", result.Select(kv => kv.Key + "=" + kv.Value)));
-                string text = PoBWords(result, who);
-                if (mode == "build") _pobBuildResult = result;
-                else if (_pobBuildResult != null) text += " " + PoBCompare(result, _pobBuildResult);
-                _pobSay = text;
-            }
-            catch (Exception ex)
-            {
-                PluginLog.Write("Path of Building failed: " + ex.Message);
-                _pobSay = T($"Path of Building could not calculate: {ex.Message}", $"Path of Building no pudo calcular: {ex.Message}");
-            }
-            finally
-            {
-                _pobRunning = false;
-                try { File.Delete(xmlFile); } catch { }
-            }
+            var a = OpenInPoB(s, xml, kind, choices);
+            TakePoB(kind, a, false);
+            PluginLog.Write("Path of Building " + kind + ": " + string.Join(", ", a.Numbers.Select(kv => kv.Key + "=" + kv.Value)));
+            string text = PoBWords(a.Numbers, who);
+            if (kind == "build") { _pobBuildResult = a.Numbers; _pobBuildResultOf = mark; }
+            else if (_pobBuildResult != null && _pobBuildResultOf == mark) text += " " + PoBCompare(a.Numbers, _pobBuildResult);
+            return text;
         });
     }
 
     /// <summary>Said from the tick once Path of Building has finished.</summary>
     private void PollPoB()
     {
+        PollPoBPages(_clock.ElapsedMilliseconds);
+        var refused = _pobRefused;
+        if (refused != null) { _pobRefused = null; _pobChoices[refused.Item1] = refused.Item2; SavePoBChoices(refused.Item1); }
         string t = _pobSay;
         if (t == null) return;
         _pobSay = null;
-        Say(t, true);
+        bool waits = _pobSayWaits;
+        _pobSayWaits = false;
+        Say(t, !waits);
     }
 
     private static double Num(Dictionary<string, string> r, string k) =>
@@ -227,6 +215,8 @@ public partial class PoE1AccessCore
 
     private static double Dps(Dictionary<string, string> r)
     {
+        // The damage of the skill that is named; all the skills together are said beside it.
+        if (r.ContainsKey("SkillDPS")) return Num(r, "SkillDPS");
         double full = Num(r, "FullDPS");
         return full > 0 ? full : Num(r, "CombinedDPS");
     }
@@ -240,6 +230,8 @@ public partial class PoE1AccessCore
         string skill = r.TryGetValue("MainSkill", out string s) ? s : "";
         double dps = Dps(r);
         if (skill.Length > 0) parts.Add(T($"{skill}: {Whole(dps)} damage per second", $"{skill}: {Whole(dps)} de daño por segundo"));
+        double all = Num(r, "FullDPS");
+        if (all > 0 && Math.Abs(all - dps) > dps * 0.01) parts.Add(T($"All your skills in Full DPS: {Whole(all)}", $"Todas tus habilidades en Full DPS: {Whole(all)}"));
         parts.Add(T($"Life {Whole(Num(r, "Life"))}, energy shield {Whole(Num(r, "EnergyShield"))}, mana {Whole(Num(r, "Mana"))}",
                     $"Vida {Whole(Num(r, "Life"))}, escudo de energía {Whole(Num(r, "EnergyShield"))}, maná {Whole(Num(r, "Mana"))}"));
         parts.Add(T($"Resistances: fire {Signed(Num(r, "FireResist"))}, cold {Signed(Num(r, "ColdResist"))}, lightning {Signed(Num(r, "LightningResist"))}, chaos {Signed(Num(r, "ChaosResist"))}",
@@ -283,25 +275,48 @@ public partial class PoE1AccessCore
     {
         public int Level, ClassId, MainGroup = 1, Penalty, EnemyLevel;
         public HashSet<ushort> Nodes = new HashSet<ushort>();
+        public Dictionary<ushort, ushort> Masteries = new Dictionary<ushort, ushort>();   // node to bonus
         public Dictionary<string, string> Items = new Dictionary<string, string>();
         public List<(string Slot, List<PoBGem> Gems)> Groups = new List<(string, List<PoBGem>)>();
 
         public CharModel Copy() => new CharModel
         {
             Level = Level, ClassId = ClassId, MainGroup = MainGroup, Penalty = Penalty, EnemyLevel = EnemyLevel,
-            Nodes = new HashSet<ushort>(Nodes), Items = new Dictionary<string, string>(Items),
+            Nodes = new HashSet<ushort>(Nodes), Masteries = Masteries, Items = new Dictionary<string, string>(Items),
             Groups = Groups.Select(g => (g.Slot, g.Gems.Select(x => x.Copy()).ToList())).ToList(),
         };
     }
 
-    /// <summary>The skill group Path of Building calculates, chosen in the Skill plan menu (1 on);
-    /// 0 for the biggest group with a skill gem in it.</summary>
-    private int _pobMainChoice;
+    // Skills for getting about: never taken by itself for the one whose damage is wanted.
+    private static readonly HashSet<string> MovingSkills = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+    {
+        "Leap Slam", "Dash", "Flame Dash", "Frostblink", "Whirling Blades", "Shield Charge", "Charged Dash", "Blink Arrow", "Phase Run",
+        "Withering Step", "Bodyswap", "Lightning Warp", "Smoke Mine", "Steelskin", "Molten Shell", "Immortal Call",
+    };
+
+    /// <summary>The group (1 on) of the skill calculated: your choice in the menu, else what Path of
+    /// Building last calculated, else the followed build's skill, else the biggest group whose skill
+    /// is not for getting about.</summary>
+    private static int MainGroupOf(List<(string Slot, List<PoBGem> Gems)> groups, string chosen, string last, List<string> hints)
+    {
+        foreach (string key in new[] { chosen, last }.Concat(hints))
+        {
+            if (string.IsNullOrEmpty(key)) continue;
+            int hash = key.IndexOf('#'), nth = hash > 0 && int.TryParse(key.Substring(hash + 1), out int n) ? n : 1;
+            string name = hash > 0 ? key.Substring(0, hash) : key;
+            var with = Enumerable.Range(1, groups.Count).Where(i => groups[i - 1].Gems.Any(g => !g.Support && g.Name.Equals(name, StringComparison.OrdinalIgnoreCase))).ToList();
+            if (with.Count > 0) return with[Math.Min(nth, with.Count) - 1];
+        }
+        return Enumerable.Range(1, groups.Count).Where(i => groups[i - 1].Gems.Any(g => !g.Support))
+            .OrderBy(i => groups[i - 1].Gems.Where(g => !g.Support).All(g => MovingSkills.Contains(g.Name))).ThenByDescending(i => groups[i - 1].Gems.Count).FirstOrDefault();
+    }
+
+    private string ChosenMainSkill() => PoBChoices("character").Where(c => c.Key == "main").Select(c => c.Value).LastOrDefault();
 
     private string CharacterXml()
     {
         var m = CharacterModel();
-        return m == null ? null : ModelXml(m);
+        return m == null ? null : ModelXml(m) + SkillHints();
     }
 
     private CharModel CharacterModel()
@@ -315,8 +330,8 @@ public partial class PoE1AccessCore
         string path = Try(() => player.Path, "") ?? "";
         m.ClassId = Math.Max(0, Array.FindIndex(Classes, c => path.StartsWith(c.Id, StringComparison.OrdinalIgnoreCase)));
         m.Nodes = AllocatedPassives();
+        m.Masteries = Try(() => MasteriesTaken(_clock.ElapsedMilliseconds), new Dictionary<ushort, ushort>());
 
-        int mainSize = 0;
         foreach (var (slot, label) in EquipmentSlots)
             foreach (var s in Slots(server, slot))
             {
@@ -327,13 +342,9 @@ public partial class PoE1AccessCore
                 if (text == null) continue;
                 m.Items[pobSlot] = text;
                 foreach (var gems in Try(() => LinkedGems(item), new List<List<PoBGem>>()))
-                {
                     m.Groups.Add((pobSlot, gems));
-                    // The main skill: the biggest group with a skill gem in it.
-                    if (gems.Any(x => !x.Support) && gems.Count > mainSize) { mainSize = gems.Count; m.MainGroup = m.Groups.Count; }
-                }
             }
-        if (_pobMainChoice > 0 && _pobMainChoice <= m.Groups.Count) m.MainGroup = _pobMainChoice;
+        m.MainGroup = Math.Max(1, MainGroupOf(m.Groups, ChosenMainSkill(), _pobMainKey, Try(HintedSkills, new List<string>())));
 
         // Where you are in the campaign, which Path of Building cannot know: it takes the
         // resistance penalty of the end of the campaign (-60) and level 84 enemies by default,
@@ -443,9 +454,10 @@ public partial class PoE1AccessCore
             skills.Append("</Skill>\n");
         }
         string nodes = string.Join(",", m.Nodes.Select(i => i.ToString(CultureInfo.InvariantCulture)));
+        string masteries = string.Join(",", m.Masteries.Where(x => m.Nodes.Contains(x.Key)).Select(x => $"{{{x.Key},{x.Value}}}"));
         return "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<PathOfBuilding>\n" + config +
                $"<Build level=\"{m.Level}\" className=\"{Classes[m.ClassId].English}\" ascendClassName=\"None\" mainSocketGroup=\"{m.MainGroup}\" targetVersion=\"3_0\" bandit=\"None\"/>\n" +
-               $"<Tree activeSpec=\"1\"><Spec treeVersion=\"LATEST\" classId=\"{m.ClassId}\" ascendClassId=\"0\" nodes=\"{nodes}\"/></Tree>\n" +
+               $"<Tree activeSpec=\"1\"><Spec treeVersion=\"LATEST\" classId=\"{m.ClassId}\" ascendClassId=\"0\" nodes=\"{nodes}\" masteryEffects=\"{masteries}\"/></Tree>\n" +
                $"<Skills activeSkillSet=\"1\"><SkillSet id=\"1\">\n{skills}</SkillSet></Skills>\n" +
                $"<Items activeItemSet=\"1\">\n{items}<ItemSet id=\"1\">\n{slots}</ItemSet></Items>\n</PathOfBuilding>\n";
     }

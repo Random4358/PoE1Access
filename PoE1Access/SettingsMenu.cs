@@ -23,6 +23,8 @@ public partial class PoE1AccessCore
     private sealed class MenuItem
     {
         public string Label;
+        public string Id;                             // a line of Path of Building's pages (PoBPages.cs)
+        public Action<int> Turn;                      // ...changed by left (-1) and right (+1)
         public List<MenuItem> Children;               // a submenu
         public ToggleNode Toggle;                     // a switch
         public RangeNode<int> Range;                  // a number
@@ -60,6 +62,7 @@ public partial class PoE1AccessCore
             TutorialMenu(),
             BuildMenu_(),
             CraftMenu(),
+            PoBMenu(),
             Sub(T("Sound volumes", "Volúmenes de sonido"),
                 Vol(T("Master volume", "Volumen general"), Settings.MasterVolume, _ => SampleSound("loot")),
                 Vol(T("Enemy, NPC and combat sounds", "Sonidos de enemigos, PNJ y combate"), Settings.EnemyVolume, _ => SampleSound("enemy")),
@@ -345,6 +348,7 @@ public partial class PoE1AccessCore
         var (items, index) = _menuStack[^1];
         MenuItem it = items[index];
         if (it.Play != null) return T($"{it.Label}, {it.Description}, {index + 1} of {items.Count}", $"{it.Label}, {it.Description}, {index + 1} de {items.Count}");
+        if (it.Describe != null && it.Text == null) return T($"{it.Describe()}, {index + 1} of {items.Count}", $"{it.Describe()}, {index + 1} de {items.Count}");
         if (it.Describe != null) return T($"{it.Describe()}. {it.Text} {index + 1} of {items.Count}", $"{it.Describe()}. {it.Text} {index + 1} de {items.Count}");
         if (it.Text != null) return T($"{it.Text} {index + 1} of {items.Count}", $"{it.Text} {index + 1} de {items.Count}");
         string value = it.Children != null ? T("submenu", "submenú")
@@ -369,13 +373,15 @@ public partial class PoE1AccessCore
 
         MenuItem it = items[index];
         if (it.Play != null) { it.Play(); return; }
+        if (it.Turn != null) { it.Turn(dx); return; }
+        if (it.Describe != null && it.StartPractice == null) { Say(DescribeMenuItem(), true); return; }
         if (it.StartPractice != null) { if (dx > 0) it.StartPractice(); else Say(it.Describe?.Invoke() ?? DescribeMenuItem(), true); return; }
         if (it.Text != null) { Say(DescribeMenuItem(), true); return; }
         if (it.Children != null)
         {
             if (dx < 0) { Say(DescribeMenuItem(), true); return; }
             _menuLastIndex[items] = index;
-            _menuStack.Add((it.Children, _menuLastIndex.TryGetValue(it.Children, out int i) ? i : 0));
+            _menuStack.Add((it.Children, _menuLastIndex.TryGetValue(it.Children, out int i) ? Math.Max(0, Math.Min(it.Children.Count - 1, i)) : 0));
             Say(T($"{it.Label}. {DescribeMenuItem()}", $"{it.Label}. {DescribeMenuItem()}"), true);
             return;
         }
