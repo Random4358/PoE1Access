@@ -180,12 +180,14 @@ public partial class PoE1AccessCore
     {
         var choices = PoBChoices(kind).ToList();
         string mark = BuildMark();
+        var game = _gameNumbers;
         AskPoB(T("Calculating with Path of Building.", "Calculando con Path of Building."), s =>
         {
             var a = OpenInPoB(s, xml, kind, choices);
             TakePoB(kind, a, false);
             PluginLog.Write("Path of Building " + kind + ": " + string.Join(", ", a.Numbers.Select(kv => kv.Key + "=" + kv.Value)));
-            string text = PoBWords(a.Numbers, who);
+            string text = PoBWords(a.Numbers, who), off = kind == "character" && AsYouAre(choices) ? NotAsInGame(a.Numbers, game) : "";
+            if (off.Length > 0) { text = off + ". " + text; PluginLog.Write("Path of Building: " + off); }
             if (kind == "build") { _pobBuildResult = a.Numbers; _pobBuildResultOf = mark; }
             else if (_pobBuildResult != null && _pobBuildResultOf == mark) text += " " + PoBCompare(a.Numbers, _pobBuildResult);
             return text;
@@ -215,10 +217,28 @@ public partial class PoE1AccessCore
 
     private static double Dps(Dictionary<string, string> r)
     {
-        // The damage of the skill that is named; all the skills together are said beside it.
-        if (r.ContainsKey("SkillDPS")) return Num(r, "SkillDPS");
+        // The damage of the skill that is named; of everything together, TotalDps.
+        return r.ContainsKey("SkillDPS") ? Num(r, "SkillDPS") : Num(r, "CombinedDPS");
+    }
+
+    /// <summary>Full DPS, the damage of the skills the player ticked for it, or the main skill's alone
+    /// when none is. Nothing is ticked by the mod (asked for 30 Dec 2026).</summary>
+    private static double TotalDps(Dictionary<string, string> r)
+    {
         double full = Num(r, "FullDPS");
-        return full > 0 ? full : Num(r, "CombinedDPS");
+        return full > 0 ? full : Dps(r);
+    }
+
+    /// <summary>Full DPS first, then the skill's share when others add to it.</summary>
+    private static string DamageWords(Dictionary<string, string> r)
+    {
+        string skill = r.TryGetValue("MainSkill", out string s) ? s : "";
+        if (skill.Length == 0) return "";
+        double all = TotalDps(r), dps = Dps(r), time = Num(r, "OverTime");
+        string text = Math.Abs(all - dps) > dps * 0.01
+            ? T($"Full DPS, the skills you ticked: {Whole(all)}. {skill} alone: {Whole(dps)}", $"Full DPS, las habilidades que marcaste: {Whole(all)}. Solo {skill}: {Whole(dps)}")
+            : T($"{skill}: {Whole(dps)} damage per second", $"{skill}: {Whole(dps)} de daño por segundo");
+        return time >= 1 ? text + ", " + T($"{Whole(time)} of it over time", $"{Whole(time)} de ello con el tiempo") : text;
     }
 
     private static string PoBWords(Dictionary<string, string> r, string who)
@@ -227,11 +247,10 @@ public partial class PoE1AccessCore
         string head = who;
         if (r.TryGetValue("Ascendancy", out string asc)) head += ", " + asc;
         parts.Add(T($"Path of Building. {head}", $"Path of Building. {head}"));
-        string skill = r.TryGetValue("MainSkill", out string s) ? s : "";
-        double dps = Dps(r);
-        if (skill.Length > 0) parts.Add(T($"{skill}: {Whole(dps)} damage per second", $"{skill}: {Whole(dps)} de daño por segundo"));
-        double all = Num(r, "FullDPS");
-        if (all > 0 && Math.Abs(all - dps) > dps * 0.01) parts.Add(T($"All your skills in Full DPS: {Whole(all)}", $"Todas tus habilidades en Full DPS: {Whole(all)}"));
+        string damage = DamageWords(r);
+        if (damage.Length > 0) parts.Add(damage);
+        string panel = PanelWords(r);
+        if (panel.Length > 0) parts.Add(panel);
         parts.Add(T($"Life {Whole(Num(r, "Life"))}, energy shield {Whole(Num(r, "EnergyShield"))}, mana {Whole(Num(r, "Mana"))}",
                     $"Vida {Whole(Num(r, "Life"))}, escudo de energía {Whole(Num(r, "EnergyShield"))}, maná {Whole(Num(r, "Mana"))}"));
         parts.Add(T($"Resistances: fire {Signed(Num(r, "FireResist"))}, cold {Signed(Num(r, "ColdResist"))}, lightning {Signed(Num(r, "LightningResist"))}, chaos {Signed(Num(r, "ChaosResist"))}",
@@ -248,8 +267,8 @@ public partial class PoE1AccessCore
     }
 
     private static string PoBCompare(Dictionary<string, string> you, Dictionary<string, string> build) =>
-        T($"The build has {Whole(Dps(build))} damage per second, life {Whole(Num(build, "Life"))}, energy shield {Whole(Num(build, "EnergyShield"))}, effective health {Whole(Num(build, "TotalEHP"))}.",
-          $"La build tiene {Whole(Dps(build))} de daño por segundo, vida {Whole(Num(build, "Life"))}, escudo de energía {Whole(Num(build, "EnergyShield"))}, vida efectiva {Whole(Num(build, "TotalEHP"))}.");
+        T($"The build has {Whole(TotalDps(build))} damage per second, life {Whole(Num(build, "Life"))}, energy shield {Whole(Num(build, "EnergyShield"))}, effective health {Whole(Num(build, "TotalEHP"))}.",
+          $"La build tiene {Whole(TotalDps(build))} de daño por segundo, vida {Whole(Num(build, "Life"))}, escudo de energía {Whole(Num(build, "EnergyShield"))}, vida efectiva {Whole(Num(build, "TotalEHP"))}.");
 
     // ---- Your character, as a Path of Building file ----
 
@@ -316,7 +335,57 @@ public partial class PoE1AccessCore
     private string CharacterXml()
     {
         var m = CharacterModel();
-        return m == null ? null : ModelXml(m) + SkillHints();
+        return m == null ? null : ModelXml(m) + SkillHints() + RealNumbers();
+    }
+
+    // What the game itself says of your character, as Path of Building names it. The figures were wrong
+    // with nothing said (30 Dec 2026: no item's modifiers got there, life 367 for 566).
+    private Dictionary<string, int> _gameNumbers = new Dictionary<string, int>();
+
+    /// <summary>For the driver, which adds the life and mana Path of Building cannot know of; read on
+    /// the tick, and kept to say what else is not the same (NotAsInGame).</summary>
+    private string RealNumbers()
+    {
+        var n = new Dictionary<string, int>();
+        var life = GetComp<ExileCore.PoEMemory.Components.Life>(GameController.Player);
+        void Put(string key, int value) { if (value != 0) n[key] = value; }
+        Put("Life", Try(() => life.MaxHP, 0));
+        Put("Mana", Try(() => life.MaxMana, 0));
+        var stats = Try(() => GetComp<ExileCore.PoEMemory.Components.Stats>(GameController.Player)?.StatDictionary, null);
+        foreach (var (key, stat) in new[] { ("Str", GameStat.Strength), ("Dex", GameStat.Dexterity), ("Int", GameStat.Intelligence),
+                                            ("FireResist", GameStat.FireDamageResistancePct), ("ColdResist", GameStat.ColdDamageResistancePct),
+                                            ("LightningResist", GameStat.LightningDamageResistancePct), ("ChaosResist", GameStat.ChaosDamageResistancePct) })
+            if (stats != null && Try(() => stats.TryGetValue(stat, out int _), false)) n[key] = Try(() => stats[stat], 0);
+        _gameNumbers = n;
+        return "<!--real:" + string.Join("|", n.Select(kv => kv.Key + "=" + kv.Value)) + "-->";
+    }
+
+    // Charges, buffs or flasks turned on in its pages change your numbers on purpose.
+    private static bool AsYouAre(List<KeyValuePair<string, string>> choices) =>
+        !choices.Any(c => new[] { "cfg:", "flask:", "mods:", "modon:", "party:" }.Any(k => c.Key.StartsWith(k, StringComparison.Ordinal)));
+
+    /// <summary>What Path of Building has otherwise than the game, or "": then its damage is off too.</summary>
+    private static string NotAsInGame(Dictionary<string, string> r, Dictionary<string, int> game)
+    {
+        var off = new List<string>();
+        foreach (var (key, en, es) in new[] { ("Life", "life", "vida"), ("Mana", "mana", "maná"), ("Str", "strength", "fuerza"), ("Dex", "dexterity", "destreza"), ("Int", "intelligence", "inteligencia"),
+                                              ("FireResist", "fire resistance", "resistencia al fuego"), ("ColdResist", "cold resistance", "resistencia al frío"),
+                                              ("LightningResist", "lightning resistance", "resistencia al rayo"), ("ChaosResist", "chaos resistance", "resistencia al caos") })
+        {
+            if (!r.ContainsKey(key) || !game.TryGetValue(key, out int real)) continue;
+            double has = Num(r, key);
+            // Above the most you can have, the game may count on.
+            if (key.EndsWith("Resist", StringComparison.Ordinal) && has >= 75 && real >= has) continue;
+            if (Math.Abs(has - real) > Math.Max(2, Math.Abs(real) * 0.02)) off.Add(T($"{en} {Whole(real)}, not {Whole(has)}", $"{es} {Whole(real)}, no {Whole(has)}"));
+        }
+        return off.Count == 0 ? "" : T("Careful, the game says otherwise: ", "Cuidado, el juego dice otra cosa: ") + string.Join("; ", off);
+    }
+
+    /// <summary>The hits in the game's skill panel, when that is another number, or "".</summary>
+    private static string PanelWords(Dictionary<string, string> r)
+    {
+        double panel = Num(r, "PanelDPS"), dps = Dps(r);
+        return panel <= 0 || Math.Abs(panel - dps) <= dps * 0.01 ? "" : T($"{Whole(panel)} as the game's skill panel counts, without the enemy's armour", $"{Whole(panel)} como cuenta el panel de habilidades del juego, sin la armadura del enemigo");
     }
 
     private CharModel CharacterModel()
@@ -462,6 +531,29 @@ public partial class PoE1AccessCore
                $"<Items activeItemSet=\"1\">\n{items}<ItemSet id=\"1\">\n{slots}</ItemSet></Items>\n</PathOfBuilding>\n";
     }
 
+    /// <summary>An item's modifiers as the game words them: implicits and enchantments, and the others.
+    /// ExileApi's ready lists can be empty; then each modifier's own words, as when an item is read.</summary>
+    private (List<string> Implicit, List<string> Other) ItemModLines(Entity item)
+    {
+        var mods = GetComp<ModsComp>(item);
+        if (mods == null) return (new List<string>(), new List<string>());
+        bool known = Try(() => mods.Identified, true);
+        List<string> Ready(params Func<List<string>>[] lists) => lists.SelectMany(l => Try(l, null) ?? new List<string>()).SelectMany(OneByOne).Distinct().ToList();
+        var imp = Ready(() => mods.EnchantedStats, () => mods.HumanImpStats);
+        var exp = Ready(() => mods.FracturedStats, () => mods.HumanCraftedStats, () => mods.HumanStats);
+        var raw = Try(() => mods.ItemMods, null) ?? new List<ItemMod>();
+        if (imp.Count + exp.Count == 0 && raw.Count > 0)
+        {
+            var first = new HashSet<long>();
+            foreach (var list in new Func<List<ItemMod>>[] { () => mods.ImplicitMods, () => mods.EnchantedMods })
+                foreach (var m in Try(list, null) ?? new List<ItemMod>()) first.Add(m.Address);
+            foreach (var m in raw) (first.Contains(m.Address) ? imp : exp).AddRange(OneByOne(Try(() => m.Translation, "")));
+        }
+        return (imp, known ? exp : new List<string>());
+    }
+
+    private static IEnumerable<string> OneByOne(string words) => (words ?? "").Split('\n').Select(CleanText).Where(l => l.Length > 0);
+
     // An item as the game copies it, which Path of Building reads: rarity, name, base, item level,
     // quality, sockets, implicits and the other modifiers.
     private string ItemPoBText(Entity item)
@@ -482,11 +574,14 @@ public partial class PoE1AccessCore
         var groups = Try(() => GetComp<SocketsComp>(item)?.SocketGroup, null);
         if (groups != null && groups.Count > 0)
             sb.Append("Sockets: ").Append(string.Join(" ", groups.Where(g => !string.IsNullOrEmpty(g)).Select(g => string.Join("-", g.ToCharArray())))).Append('\n');
-        var imp = mods != null ? Try(() => mods.HumanImpStats?.ToList(), null) ?? new List<string>() : new List<string>();
-        var exp = mods != null && Try(() => mods.Identified, true) ? Try(() => mods.HumanStats?.ToList(), null) ?? new List<string>() : new List<string>();
+        // As the piece rolled them: Path of Building takes a base's best otherwise.
+        var (armour, evasion, shield) = ItemDefences(item);
+        if (armour > 0) sb.Append("Armour: ").Append(armour).Append('\n');
+        if (evasion > 0) sb.Append("Evasion Rating: ").Append(evasion).Append('\n');
+        if (shield > 0) sb.Append("Energy Shield: ").Append(shield).Append('\n');
+        var (imp, exp) = ItemModLines(item);
         sb.Append("Implicits: ").Append(imp.Count).Append('\n');
-        foreach (string l in imp) sb.Append(CleanText(l)).Append('\n');
-        foreach (string l in exp) sb.Append(CleanText(l)).Append('\n');
+        foreach (string l in imp.Concat(exp)) sb.Append(l).Append('\n');
         if (Try(() => GetComp<BaseComp>(item)?.isCorrupted ?? false, false)) sb.Append("Corrupted\n");
         return sb.ToString();
     }

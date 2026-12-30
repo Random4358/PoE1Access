@@ -25,13 +25,37 @@ namespace PoE1Access;
 // Checked 20 Nov 2026 on a Rusted Sword (4 to 9, 5%, 1.55 attacks, range 1.1 metres).
 public partial class PoE1AccessCore
 {
-    private List<string> ItemProperties(Entity item)
+    private static (int Armour, int Evasion, int Shield) Defences(ArmourComp armour, Func<string, int> L, int quality)
     {
-        var lines = new List<string>();
-        var mods = GetComp<ModsComp>(item);
-        int quality = Try(() => GetComp<QualityComp>(item)?.ItemQuality ?? 0, 0);
+        static int Round(double v) => (int)Math.Round(v, MidpointRounding.AwayFromZero);
+        int Defence(int baseValue, string added, string increased, params string[] hybrids)
+        {
+            int flat = baseValue + L(added);
+            if (flat <= 0) return 0;
+            int inc = L(increased) + quality + hybrids.Sum(L);
+            return Round(flat * (1 + inc / 100.0));
+        }
+        int ar = Defence(Try(() => armour.ArmourScore, 0), "local_base_physical_damage_reduction_rating", "local_physical_damage_reduction_rating_+%",
+            "local_armour_and_evasion_+%", "local_armour_and_energy_shield_+%", "local_armour_and_evasion_and_energy_shield_+%");
+        int ev = Defence(Try(() => armour.EvasionScore, 0), "local_base_evasion_rating", "local_evasion_rating_+%",
+            "local_armour_and_evasion_+%", "local_evasion_and_energy_shield_+%", "local_armour_and_evasion_and_energy_shield_+%");
+        int es = Defence(Try(() => armour.EnergyShieldScore, 0), "local_energy_shield", "local_energy_shield_+%",
+            "local_armour_and_energy_shield_+%", "local_evasion_and_energy_shield_+%", "local_armour_and_evasion_and_energy_shield_+%");
+        return (ar, ev, es);
+    }
 
-        // The item's own stats, summed over its mods: "local_physical_damage_+%" -> 30.
+    /// <summary>A piece's armour, evasion and energy shield as its tooltip has them, 0 for none.</summary>
+    private (int Armour, int Evasion, int Shield) ItemDefences(Entity item)
+    {
+        var armour = GetComp<ArmourComp>(item);
+        return armour == null ? (0, 0, 0) : Defences(armour, LocalStats(item).Sum, Try(() => GetComp<QualityComp>(item)?.ItemQuality ?? 0, 0));
+    }
+
+    /// <summary>The item's own stats, summed over its mods ("local_physical_damage_+%" is 30), and the
+    /// highest level one of them needs.</summary>
+    private (Func<string, int> Sum, int HighestLevel) LocalStats(Entity item)
+    {
+        var mods = GetComp<ModsComp>(item);
         var local = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         int highestModLevel = 0;
         var itemMods = mods != null ? Try(() => mods.ItemMods, null) : null;
@@ -49,7 +73,16 @@ public partial class PoE1AccessCore
                     local[key] = (local.TryGetValue(key, out int v) ? v : 0) + values[i];
                 }
             }
-        int L(string key) => local.TryGetValue(key, out int v) ? v : 0;
+        return (key => local.TryGetValue(key, out int v) ? v : 0, highestModLevel);
+    }
+
+    private List<string> ItemProperties(Entity item)
+    {
+        var lines = new List<string>();
+        var mods = GetComp<ModsComp>(item);
+        int quality = Try(() => GetComp<QualityComp>(item)?.ItemQuality ?? 0, 0);
+
+        var (L, highestModLevel) = LocalStats(item);
         static int Round(double v) => (int)Math.Round(v, MidpointRounding.AwayFromZero);
 
         var weapon = GetComp<WeaponComp>(item);
@@ -94,19 +127,7 @@ public partial class PoE1AccessCore
         var armour = GetComp<ArmourComp>(item);
         if (armour != null)
         {
-            int Defence(int baseValue, string added, string increased, params string[] hybrids)
-            {
-                int flat = baseValue + L(added);
-                if (flat <= 0) return 0;
-                int inc = L(increased) + quality + hybrids.Sum(L);
-                return Round(flat * (1 + inc / 100.0));
-            }
-            int ar = Defence(Try(() => armour.ArmourScore, 0), "local_base_physical_damage_reduction_rating", "local_physical_damage_reduction_rating_+%",
-                "local_armour_and_evasion_+%", "local_armour_and_energy_shield_+%", "local_armour_and_evasion_and_energy_shield_+%");
-            int ev = Defence(Try(() => armour.EvasionScore, 0), "local_base_evasion_rating", "local_evasion_rating_+%",
-                "local_armour_and_evasion_+%", "local_evasion_and_energy_shield_+%", "local_armour_and_evasion_and_energy_shield_+%");
-            int es = Defence(Try(() => armour.EnergyShieldScore, 0), "local_energy_shield", "local_energy_shield_+%",
-                "local_armour_and_energy_shield_+%", "local_evasion_and_energy_shield_+%", "local_armour_and_evasion_and_energy_shield_+%");
+            var (ar, ev, es) = Defences(armour, L, quality);
             if (ar > 0) lines.Add(T($"Armour: {ar}", $"Armadura: {ar}"));
             if (ev > 0) lines.Add(T($"Evasion rating: {ev}", $"Evasión: {ev}"));
             if (es > 0) lines.Add(T($"Energy shield: {es}", $"Escudo de energía: {es}"));

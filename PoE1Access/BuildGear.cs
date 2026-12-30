@@ -57,13 +57,8 @@ public partial class PoE1AccessCore
 
     private List<string> WornModLines(Entity item)
     {
-        var mods = GetComp<ModsComp>(item);
-        var lines = new List<string>();
-        if (mods == null) return lines;
-        lines.AddRange(Try(() => mods.HumanImpStats?.ToList(), null) ?? new List<string>());
-        lines.AddRange(Try(() => mods.HumanStats?.ToList(), null) ?? new List<string>());
-        lines.AddRange(Try(() => mods.EnchantedStats?.ToList(), null) ?? new List<string>());
-        return lines.Select(CleanText).Where(l => l.Length > 0).ToList();
+        var (first, other) = ItemModLines(item);
+        return first.Concat(other).ToList();
     }
 
     /// <summary>The build's piece for a slot against what is worn there: a short line for after

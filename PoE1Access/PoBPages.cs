@@ -213,11 +213,16 @@ public partial class PoE1AccessCore
         // Your gear as it is now: what was tried on the last time is over.
         if (kind == "character") NotePoBSaved(kind, null, "");
         var choices = PoBChoices(kind).ToList();
+        var game = _gameNumbers;
         AskPoB(T("Opening Path of Building.", "Abriendo Path of Building."), s =>
         {
             var a = OpenInPoB(s, xml, kind, choices);
             TakePoB(kind, a, true);
-            return null;
+            string off = kind == "character" && AsYouAre(choices) ? NotAsInGame(a.Numbers, game) : "";
+            if (off.Length == 0) return null;
+            PluginLog.Write("Path of Building: " + off);
+            _pobSayWaits = true;
+            return off + ".";
         });
     }
 
@@ -290,8 +295,8 @@ public partial class PoE1AccessCore
     private static string PoBHead(Dictionary<string, string> n)
     {
         if (n == null) return "";
-        string skill = n.TryGetValue("MainSkill", out string s) ? s : "";
-        return skill.Length == 0 ? "" : T($"{skill}: {Whole(Dps(n))} damage per second.", $"{skill}: {Whole(Dps(n))} de daño por segundo.");
+        string damage = DamageWords(n);
+        return damage.Length == 0 ? "" : damage + ".";
     }
 
     /// <summary>The pages made again; the window of Path of Building's that has just come up, or null.</summary>

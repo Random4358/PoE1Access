@@ -156,6 +156,85 @@ local function sameTitle(sets, order, title)
 	for _, id in ipairs(order) do if sets[id] and sets[id].title == title then return id end end
 end
 
+-- The game gives a modifier of two parts as one line ("10% increased Armour 6% increased Stun and
+-- Block Recovery"), which Path of Building understands neither part of: parted where the first half
+-- is a whole modifier to it.
+local function whole(line)
+	local ok, list, extra = pcall(modLib.parseMod, line)
+	return ok and list and not (extra and extra:find("%S"))
+end
+local function parted(line)
+	if whole(line) then return { line } end
+	for at in line:gmatch("() [%+%-%d%u]") do
+		if whole(line:sub(1, at - 1)) then
+			local rest = parted(line:sub(at + 1))
+			table.insert(rest, 1, line:sub(1, at - 1))
+			return rest
+		end
+	end
+	return { line }
+end
+local function partedItems(xmlText)
+	return (xmlText:gsub('(<Item id="%d+">)(.-)(</Item>)', function(a, text, z)
+		local lines, implicits, after, at = { }, nil, 0, nil
+		for line in text:gmatch("[^\n]+") do
+			if implicits == nil then
+				implicits = tonumber(line:match("^Implicits: (%d+)$"))
+				lines[#lines + 1] = line
+				if implicits then at = #lines end
+			else
+				after = after + 1
+				local parts = parted((line:gsub("&apos;", "'"):gsub("&quot;", '"')))
+				if after <= tonumber(text:match("Implicits: (%d+)")) then implicits = implicits + #parts - 1 end
+				for _, p in ipairs(parts) do lines[#lines + 1] = p end
+			end
+		end
+		if at then lines[at] = "Implicits: " .. implicits end
+		return a .. table.concat(lines, "\n") .. z
+	end))
+end
+
+-- What the game says your life and mana are, against what comes out here: the rest is from what
+-- Path of Building is not told of (the Wickerman's parts give life for good), and is added as a
+-- group of custom modifiers. A comparison's other versions get what the first one got.
+local isCharacter = false
+local lacks = { }
+local function fromTheGame(build, real)
+	if real then
+		lacks = { }
+		local modDB, o = build.calcsTab.mainEnv.player.modDB, build.calcsTab.mainOutput
+		for _, k in ipairs({ "Life", "Mana" }) do
+			local want, have = tonumber(real:match(k .. "=(%d+)")), o[k]
+			if want and have and math.abs(want - have) > 2 and math.abs(want - have) < want * 0.4 then
+				lacks[k] = math.floor((want - have) / ((1 + modDB:Sum("INC", nil, k) / 100) * modDB:More(nil, k)) + 0.5)
+			end
+		end
+	end
+	local text = { }
+	for _, k in ipairs({ "Life", "Mana" }) do
+		if lacks[k] and lacks[k] ~= 0 then text[#text + 1] = (lacks[k] > 0 and "+" or "") .. lacks[k] .. " to maximum " .. k end
+	end
+	if #text == 0 then return end
+	local tab = build.configTab
+	table.insert(tab.configSets[tab.activeConfigSetId].customModsList, { title = "In the game, but not known here", enabled = true, text = table.concat(text, "\n") })
+	tab:BuildModList()
+	recalc(build)
+end
+
+-- The hits as the game's own skill panel counts them: it leaves out the enemy's armour.
+local function panelDamage(build)
+	local tab = build.configTab
+	local was = tab.input.enemyArmour
+	tab.input.enemyArmour = 0
+	tab:BuildModList()
+	recalc(build)
+	local dps = build.calcsTab.mainEnv.player.output.TotalDPS
+	tab.input.enemyArmour = was
+	tab:BuildModList()
+	recalc(build)
+	return dps
+end
+
 -- One build: loaded (again with its ascendancy for a character), its skill chosen, its settings done.
 local function open(xmlText, character, choices)
 	if latestTreeVersion then xmlText = xmlText:gsub('treeVersion="LATEST"', 'treeVersion="' .. latestTreeVersion .. '"') end
@@ -163,7 +242,10 @@ local function open(xmlText, character, choices)
 	for h in (xmlText:match("<!%-%-hints:(.-)%-%->") or ""):gmatch("[^|]+") do hints[#hints + 1] = h end
 	local asis = xmlText:find("<!--asis-->", 1, true) ~= nil   -- saved from here before
 	local keep = asis or xmlText:find("<!--keepskill-->", 1, true) ~= nil
+	local real, before = xmlText:match("<!%-%-real:(.-)%-%->"), xmlText:find("<!--asbefore-->", 1, true)
 	xmlText = xmlText:gsub("<!%-%-.-%-%->", "")
+	if character and not asis then xmlText = partedItems(xmlText) end
+	isCharacter = character
 	local build = load(xmlText)
 	local ascended
 	if character and not asis and build.spec and build.spec.tree then
@@ -201,6 +283,7 @@ local function open(xmlText, character, choices)
 	local chosen
 	for _, c in ipairs(choices) do if c.id == "main" then chosen = c.value end end
 	local why = chooseSkill(build, chosen, hints, keep)
+	if character and not asis and (real or before) then fromTheGame(build, real) end
 	if #choices > 0 then
 		writeMenu(build, true)
 		for _, c in ipairs(choices) do
@@ -228,6 +311,13 @@ local function numbers(build, ascended, why)
 		if o[k] ~= nil then put(k, o[k]) end
 	end
 	put("SkillDPS", damage(build))
+	put("OverTime", build.calcsTab.mainEnv.player.output.TotalDotDPS or 0)
+	if isCharacter then
+		local env = build.calcsTab.mainEnv
+		local hits = not env.minion and env.player.output.TotalDPS
+		if hits and hits > 0 then put("PanelDPS", panelDamage(build)) end
+		for k, v in pairs(lacks) do put("Added" .. k, v) end
+	end
 	local config = build.configTab
 	put("EnemyBoss", config.input.enemyIsBoss or "None")
 	put("EnemyRare", config.input.conditionEnemyRareOrUnique and 1 or 0)
@@ -300,6 +390,16 @@ local function mainSkillMenu(build)
 		for _, s in ipairs(skillsOf(build)) do if s.key == v then pick(build, s) end end
 	end)
 	dropDown(2, "part", "Skill part", c.mainSkillPart)
+	-- The same ticks as on each group's page (gemsMenu), together, for the total of several skills.
+	node(2, "m-full", "menu", "Skills counted in Full DPS")
+	for gi, grp in ipairs(build.skillsTab.socketGroupList) do
+		local name = strip(grp.displayLabel or grp.label or "")
+		node(3, "full:" .. (grp.source or grp.slot or "none") .. ":" .. (name ~= "" and name or gi), "check", (name ~= "" and name or "Group " .. gi) .. (grp.slot and ", " .. grp.slot or ""),
+			grp.includeInFullDPS and 1 or 0, "Its damage is added to Full DPS, the damage of everything ticked together.", nil, function(v)
+				grp.includeInFullDPS = yes(v)
+				build.skillsTab:ProcessSocketGroup(grp)
+			end)
+	end
 	if c.mainSkillStageCount.shown then node(2, "stages", "number", "Stages", c.mainSkillStageCount.buf, "", nil, function(v) c.mainSkillStageCount:SetText(v, true) end) end
 	if c.mainSkillMineCount.shown then node(2, "mines", "number", "Active mines", c.mainSkillMineCount.buf, "", nil, function(v) c.mainSkillMineCount:SetText(v, true) end) end
 	if c.mainSkillMinion.shown and type(c.mainSkillMinion.list[1]) == "table" then

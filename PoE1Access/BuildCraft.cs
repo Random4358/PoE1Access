@@ -54,14 +54,14 @@ public partial class PoE1AccessCore
     private void RunPoBCompare(List<string> xmls, Func<List<Dictionary<string, string>>, string> words)
     {
         var choices = PoBChoices("character").ToList();
-        string hints = SkillHints();
+        string hints = SkillHints(), real = RealNumbers();
         AskPoB(T("Asking Path of Building.", "Preguntando a Path of Building."), s =>
         {
             _pobOpenKind = null;
             var results = new List<Dictionary<string, string>>();
             foreach (string xml in xmls)
             {
-                results.Add(OpenInPoB(s, xml + hints, "quick", choices).Numbers);
+                results.Add(OpenInPoB(s, xml + hints + (results.Count == 0 ? real : "<!--asbefore-->"), "quick", choices).Numbers);
                 if (results.Count == 1 && results[0].TryGetValue("MainKey", out string key)) { Remember(choices, "main", key); _pobMainKey = key; }
             }
             PluginLog.Write("Path of Building compare: " + string.Join(" || ", results.Select(r => string.Join(", ", r.Where(kv => kv.Key is "MainKey" or "SkillDPS" or "FullDPS" or "Life" or "TotalEHP").Select(kv => kv.Key + "=" + kv.Value)))));
@@ -75,7 +75,7 @@ public partial class PoE1AccessCore
     private static string DeltaWords(Dictionary<string, string> a, Dictionary<string, string> b)
     {
         var parts = new List<string>();
-        double da = Dps(a), db = Dps(b);
+        double da = TotalDps(a), db = TotalDps(b);
         if (da > 0 && Math.Abs(db - da) / da >= 0.005) parts.Add(T($"damage per second {SignedNum((db - da) / da * 100)}%", $"daño por segundo {SignedNum((db - da) / da * 100)}%"));
         else if (da <= 0 && db > 0) parts.Add(T($"damage per second from 0 to {Whole(db)}", $"daño por segundo de 0 a {Whole(db)}"));
         double ea = Num(a, "TotalEHP"), eb = Num(b, "TotalEHP");
