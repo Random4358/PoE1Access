@@ -63,6 +63,11 @@ glassy note, ignited a crackle, shocked a falling zap, poisoned a bubbling pair,
 drip, cursed a low swell.
 In a dialogue the mod's sounds are off, and each page of what the character says is read as it
 comes up; "Read what characters say" in the Speech settings turns that off (ReadTalk).
+A time record is kept for each area you visit: how long you spent in menus and talk, fighting,
+walking new ground, walking back over ground, standing while the mod speaks and standing in
+silence. It is the file PoE1Access_times.csv in the PoE1Access_dumps folder, stays on your
+computer and holds no name of yours; "Keep a time record" in the Reading settings turns it off
+(TimeRecord).
 The two nearest NPCs make a light wooden tap from their side, and
 the nearest other player a quicker, higher double tap (NpcSounds). Life, mana and energy shield
 are spoken as they fall past 75, 50 and 25 percent, as "Life 50 percent" (AnnounceResources). Double tap L3 for your

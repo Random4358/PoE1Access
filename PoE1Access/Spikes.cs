@@ -405,22 +405,25 @@ internal sealed partial class Navigator
         DropRun();
         if (_outTo == null)
         {
-            // Where you came from, or nearer ground.
-            Vector2? other = BackFromSpikes(p);
-            var a = _stoodSafe is Vector2 s ? FindPath(p, s) : null;
-            var b = other is Vector2 o ? FindPath(p, o) : null;
             // The far side, if that is where you are going and it is not much farther.
-            Vector2? ahead = guided ? AheadOfSpikes(p) : null;
-            var c = ahead is Vector2 q ? FindPath(p, q) : null;
-            float backLen = Math.Min(a == null ? float.MaxValue : PathLength(a), b == null ? float.MaxValue : PathLength(b));
-            _outAhead = c != null && PathLength(c) <= backLen + 25f;
-            if (a == null && b == null && c == null) return false;
-            _outTo = _outAhead ? ahead : b == null || a != null && PathLength(a) <= PathLength(b) + 6f ? _stoodSafe : other;
+            var plan = OffSpikes(now, p, guided ? AheadOfSpikes(p) : null);
+            if (plan == null) return false;
+            (_outPath, _outGoMs, _outAhead) = plan.Value;
+            _outTo = new Vector2(_outPath[_outPath.Count - 1].X, _outPath[_outPath.Count - 1].Y);
             _outSaidMs = 0;
             _outDir = "";
+            if (_outGoMs - now > 300)
+            {
+                _outSaidMs = now;
+                SaySpikes(T("Stand", "Quieto"));
+                return true;
+            }
         }
-        if (_outSaidMs != 0 && now - _outSaidMs < OutTurnMs) return true;
-        var legs = BuildLegs(FindPath(p, _outTo.Value));
+        if (now < _outGoMs) return true;
+        int from = NearestOn(_outPath, p, out float off);
+        if (off > 9f) { _outTo = null; return true; }          // pushed, or another way: worked out anew
+        if (_outDir != "" && now - _outSaidMs < OutTurnMs) return true;
+        var legs = BuildLegs(_outPath.GetRange(from, _outPath.Count - from));
         if (legs.Count == 0) return true;
         if (legs[0].Dir == _outDir && now - _outSaidMs < OutAgainMs) return true;
         _outSaidMs = now;
@@ -428,6 +431,91 @@ internal sealed partial class Navigator
         SaySpikes(_outAhead ? T($"On {legs[0].Dir}, {Steps(legs[0].Len)}", $"Adelante {legs[0].Dir}, {Steps(legs[0].Len)}")
             : T($"Back {legs[0].Dir}, {Steps(legs[0].Len)}", $"Atrás {legs[0].Dir}, {Steps(legs[0].Len)}"));
         return true;
+    }
+
+    private List<(int X, int Y)> _outPath;
+    private long _outGoMs;
+    private const int OutWaitMs = 2400, OutHitMs = 6000, OutTurnCostMs = 500;
+
+    /// <summary>Out of the spikes' reach in a fight: the way, and when to set off, on which they hurt
+    /// you least. The nearest ground, told at once, was 1.1 hits each time on a made-up
+    /// chessboard (30 Dec 2026). `ahead` is ground on the way to where you want to go.</summary>
+    private (List<(int X, int Y)> Path, long GoMs, bool Ahead)? OffSpikes(long now, Vector2 p, Vector2? ahead)
+    {
+        const int Cell = 3;
+        var near = _spikes.Values.Where(s => (s.G - p).Length() < 160f).ToList();
+        if (near.Count == 0) return null;
+        int left = (int)Math.Min(p.X, near.Min(s => s.Min.X)) - 24, low = (int)Math.Min(p.Y, near.Min(s => s.Min.Y)) - 24;
+        int x0 = (int)p.X - ((int)p.X - left) / Cell * Cell, y0 = (int)p.Y - ((int)p.Y - low) / Cell * Cell;
+        int w = ((int)Math.Max(p.X, near.Max(s => s.Max.X)) + 24 - x0) / Cell + 1, h = ((int)Math.Max(p.Y, near.Max(s => s.Max.Y)) + 24 - y0) / Cell + 1;
+        if (w > 150 || h > 150) return null;
+        Vector2 At(int c) => new Vector2(x0 + c % w * Cell, y0 + c / w * Cell);
+        int start = ((int)p.Y - y0) / Cell * w + ((int)p.X - x0) / Cell;
+        var ground = new bool[w * h];
+        var reach = new bool[w * h];
+        for (int c = 0; c < ground.Length; c++)
+        {
+            Vector2 a = At(c);
+            ground[c] = c == start || Passable((int)a.X, (int)a.Y) && Clearance((int)a.X, (int)a.Y) >= 3;
+            reach[c] = near.Any(s => Math.Abs(s.G.X - a.X) < SpikeReach + 6f && Math.Abs(s.G.Y - a.Y) < SpikeReach + 6f);   // with room to fight
+        }
+        float speed = Math.Max(15f, _runSpeed);
+        int heard = (int)_goLagMs + HearWayMs;
+        float bonus = 25f / speed * 1000f, best = float.MaxValue;
+        List<(int X, int Y)> way = null;
+        long go = now;
+        bool on = false;
+        for (int wait = 0; wait <= OutWaitMs; wait += 300)
+        {
+            // Hurt while you stand and hear it.
+            float stood = wait;
+            bool was = false;
+            for (int t = 0; t < wait + heard; t += 100) { bool hurt = Hurts(p, now + t, 60); if (hurt && !was) stood += OutHitMs; was = hurt; }
+            if (stood >= best) continue;
+            var cost = new float[ground.Length * 9];
+            Array.Fill(cost, float.MaxValue);
+            var from = new int[ground.Length * 9];
+            var open = new PriorityQueue<(int Key, long Time, bool Hurt), float>();
+            int first = start * 9 + 8;
+            cost[first] = stood;
+            from[first] = -1;
+            open.Enqueue((first, now + wait + heard, was), stood);
+            while (open.TryDequeue(out var node, out float sum))
+            {
+                if (sum > cost[node.Key] || sum - bonus >= best) continue;
+                int c = node.Key / 9, dir = node.Key % 9;
+                if (!reach[c])
+                {
+                    bool far = ahead is Vector2 q && (At(c) - q).Length() < 20f;
+                    float total = sum - (far ? bonus : 0f);
+                    if (total < best)
+                    {
+                        best = total;
+                        (go, on) = (now + wait, far);
+                        way = new List<(int X, int Y)>();
+                        for (int k = node.Key; k >= 0; k = from[k]) way.Add(((int)At(k / 9).X, (int)At(k / 9).Y));
+                        way.Reverse();
+                    }
+                    if (far || ahead == null) break;
+                    continue;
+                }
+                for (int d = 0; d < 8; d++)
+                {
+                    int dx = d is 0 or 1 or 7 ? 1 : d is 3 or 4 or 5 ? -1 : 0, dy = d is 1 or 2 or 3 ? 1 : d is 5 or 6 or 7 ? -1 : 0;
+                    int x = c % w + dx, y = c / w + dy, n = y * w + x;
+                    if (x < 0 || y < 0 || x >= w || y >= h || !ground[n]) continue;
+                    if (dx != 0 && dy != 0 && (!ground[c + dx] || !ground[c + dy * w])) continue;
+                    long took = (long)((dx != 0 && dy != 0 ? 1.414f : 1f) * Cell / speed * 1000f), time = node.Time + took;
+                    bool hurt = Hurts(At(n), time, 80);
+                    float next = sum + took + (hurt && !node.Hurt ? OutHitMs : 0) + (dir != 8 && dir != d ? OutTurnCostMs : 0);
+                    if (next >= cost[n * 9 + d]) continue;
+                    cost[n * 9 + d] = next;
+                    from[n * 9 + d] = node.Key;
+                    open.Enqueue((n * 9 + d, time, hurt), next);
+                }
+            }
+        }
+        return way == null || way.Count < 2 ? null : (way, go, on);
     }
 
     private void CallSpikes(long now, Vector2 p)

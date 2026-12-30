@@ -17,6 +17,7 @@ public class PoE1AccessSettings : ISettings
 
     // Read the pages of text in a dialogue: what the character says (DialogueQuiet.cs).
     public ToggleNode ReadTalk { get; set; } = new ToggleNode(true);
+    public ToggleNode TimeRecord { get; set; } = new ToggleNode(true);
 
     // Speak the menu element, item or passive node under the cursor (or controller focus).
     public ToggleNode ReadOnHover { get; set; } = new ToggleNode(true);

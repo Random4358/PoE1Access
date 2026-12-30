@@ -393,6 +393,7 @@ internal sealed partial class Navigator
         Vector2 p = PlayerGrid();
         if (p.X < 0) return;
         TrackSpeed(now, p);
+        if (KeepTimes) Try(() => { TickTime(now, p, uiBusy); return true; }, false);   // TimeRecord.cs
         Reveal(p);
         RestoreSeenGround();
         TrackDeath(p);
@@ -1332,6 +1333,8 @@ internal sealed partial class Navigator
         public Vector2 Pos;       // a place's grid position
         public string Label = ""; // a place's name
         public Cat Cat;
+        public float Walk;        // unexplored ground: cells to walk to it over ground you have seen
+        public int Rank;          // and its size: 0 large ... 3 a nook (Explore.cs)
         public long ReviverId;    // an enemy that raises the dead: followed out of view (Revivers.cs)
     }
 
@@ -1769,7 +1772,7 @@ internal sealed partial class Navigator
     //  something for your quest", without saying what.
 
     private const float RevealDisc = (float)(Math.PI * RevealCells * RevealCells);   // ~11,300 cells
-    private int[] _uxStamp;
+    private int[] _uxStamp, _uxWalk;
     private int _uxGen;
     private List<ScanItem> _uxCache;
     private long _uxCacheMs = -100000;
@@ -1792,6 +1795,8 @@ internal sealed partial class Navigator
         if (!Passable(sx, sy)) { var w = NearestPassable(sx, sy, 4); if (w == null) return new List<ScanItem>(); (sx, sy) = w.Value; }
         int start = sy * _gridW + sx;
         _uxStamp[start] = seenGen;
+        if (_uxWalk == null || _uxWalk.Length != n) _uxWalk = new int[n];
+        _uxWalk[start] = 0;
         queue.Enqueue(start);
         int visited = 0;
         while (queue.Count > 0 && visited++ < 3_000_000)
@@ -1805,6 +1810,7 @@ internal sealed partial class Navigator
                 if (!_seen[ni]) { edges.Add((cur, ni)); continue; }
                 if (_uxStamp[ni] == seenGen) continue;
                 _uxStamp[ni] = seenGen;
+                _uxWalk[ni] = _uxWalk[cur] + 1;
                 queue.Enqueue(ni);
             }
         }
@@ -1921,7 +1927,9 @@ internal sealed partial class Navigator
             else if (regionHasQuest[id]) label += T(", leads to something for your quest", ", lleva a algo de tu misión");
             if (regionHasTrial[id]) label += T(", leads to the Trial of Ascendancy", ", lleva a la Prueba de Ascendencia");
 
-            entries.Add((rank, (at - p).Length(), new ScanItem { Pos = at, Label = label, Cat = Cat.Unexplored }));
+            // Counted in steps to the side and straight, a slanting way is up to 1.4 times as long.
+            float walk = Math.Max((at - p).Length(), _uxWalk[seenCell] * 0.8f);
+            entries.Add((rank, (at - p).Length(), new ScanItem { Pos = at, Label = label, Cat = Cat.Unexplored, Walk = walk, Rank = rank }));
             if (entries.Count >= 30) break;
         }
 
@@ -2205,9 +2213,67 @@ internal sealed partial class Navigator
     private string _lastPromptDir = "";
     private Vector2 _lastPromptWay;
     private long _lastPromptMs;
-    private float _leastLeft = float.MaxValue;     // the shortest the way left has been
-    private float _mostLeft;                       // the longest since then
-    private const float WrongWayCells = 15f;       // five steps
+
+    // ---- Getting on (30 Dec 2026) ----
+    // Until now you were told of a wrong way once the way left had grown by five steps, two seconds
+    // after the last word at the soonest: ten to fifteen steps of running, and never when a wall
+    // held you. A player who does only what is said walked up to six times the way for it, and in the
+    // logs it came 1.3 s after a new way was told, or every 7 s while the player stood still. Now,
+    // every half second: has the way left become shorter by a quarter of what you walked? Not
+    // counted while what was just said is still being heard and done, nor in a fight.
+    private long _gainMs, _gainPathMs;
+    private float _gainLeft;
+    private Vector2 _gainPos, _gainPathPos;
+    private const int GainMs = 500, HeldMs = 800;
+
+    /// <summary>A way worked out anew. A short one is said with the one after it: heard alone, "down
+    /// right, 2" was run on for fifteen steps before the next word could turn you.</summary>
+    private void SayWay(long now, Leg way)
+    {
+        Leg after = null;
+        if (way.Len < Math.Max(ShortLegCells, _speed * _heedMs / 1000f) && (_guideLastPos - way.End).Length() > ArriveCells) after = WayFrom(way.End);
+        if (after != null && after.Dir != way.Dir)
+        {
+            SayTurn(T($"Now {way.Dir}, {Steps(way.Len)}, then {after.Dir}, {Steps(after.Len)}",
+                   $"Ahora {way.Dir}, {Steps(way.Len)}, luego {after.Dir}, {Steps(after.Len)}"));
+            Told(now, way.Dir, way.Way);
+            _saidAheadEnd = after.End;
+            _lastPromptDir = after.Dir;
+            _lastPromptWay = after.Way;
+            return;
+        }
+        float len = way.Len + (after?.Len ?? 0f);
+        SayTurn(T($"Now {way.Dir}, {Steps(len)}", $"Ahora {way.Dir}, {Steps(len)}"));
+        Told(now, way.Dir, way.Way);
+    }
+
+    private Leg NotGettingOn(long now, Vector2 p, float left, bool naming, int nearest)
+    {
+        bool hearing = naming || now - _lastPromptMs < _heedMs + 250 || now >= _nameFromMs && now - _nameFromMs < _nameHoldMs + _heedMs;
+        // Worked out another way round: the way left is another, not longer by your doing.
+        bool other = _gainPathMs != _guidePathMs && left > _gainLeft + 6f + 1.5f * (p - _gainPathPos).Length();
+        if (_gainPathMs != _guidePathMs) { _gainPathMs = _guidePathMs; _gainPathPos = p; }
+        if (hearing || other || InDanger || _gainMs == 0 || _guideCat is Cat.Enemies or Cat.Players)
+        {
+            (_gainMs, _gainLeft, _gainPos) = (now, left, p);
+            return null;
+        }
+        long took = now - _gainMs;
+        if (took < GainMs) return null;
+        float walked = (p - _gainPos).Length(), gained = _gainLeft - left;
+        bool held = walked < 4f && LeftStick.Length() > 0.5f;
+        if (held && took < HeldMs) return null;
+        (_gainMs, _gainLeft, _gainPos) = (now, left, p);
+        if (held)
+        {
+            // Around the corner first, however short that is: it is left out of the turns.
+            var (aim, _) = NextLeg(p, _guidePath, nearest);
+            if ((aim - p).Length() < 1f) return null;
+            Vector2 way = ScreenDir(p, aim);
+            return new Leg { Dir = DirName(way), Way = way, Start = p, End = aim, Len = Math.Max(3f, (aim - p).Length()) };
+        }
+        return walked >= 6f && gained < walked * 0.25f ? WayFrom(HeardAt(p)) : null;
+    }
 
     private void ResetPrompts()
     {
@@ -2217,8 +2283,7 @@ internal sealed partial class Navigator
         _lastPromptDir = "";
         _heedFromMs = 0;
         _lastPromptWay = Vector2.Zero;
-        _leastLeft = float.MaxValue;
-        _mostLeft = 0;
+        _gainMs = 0;
     }
 
     // The route as legs: stretches that go one way. The route is first drawn with as few straight
@@ -2316,6 +2381,7 @@ internal sealed partial class Navigator
 
     private void Told(long now, string dir, Vector2 way)
     {
+        _timeTurns++;
         // Measured only where the direction asks for another way than you are pushing.
         bool turn = LeftStick.Length() > 0.5f && Vector2.Dot(Vector2.Normalize(LeftStick), way) < 0.5f;
         _heedFromMs = turn ? now : 0;
@@ -2395,27 +2461,15 @@ internal sealed partial class Navigator
 
         float toTurn = PathLength(_guidePath.GetRange(nearest, leg.EndIdx - nearest + 1));
 
-        // Off the route: the way left is five steps longer than it has been. (The route is worked
-        // out anew from your feet every 0.7 s, so the distance from it, which was asked before,
-        // never grew: the line was not said once in 190 guides.) A target that walks is let be.
+        // Not getting on: said at once, with the way to go from where you will hear it.
         float left = PathLength(_guidePath, nearest);
-        _mostLeft = Math.Max(_mostLeft, left);
-        // Nearer, or turned round and a step on the way back: counted from here.
-        // Stepping back and aside in a fight is not leaving the route, nor keeping off spikes.
-        if (InDanger || BySpikes(p, 70f) || left < _leastLeft || left < _mostLeft - CellsPerStep) _leastLeft = _mostLeft = left;
-        else if (!naming && left > _leastLeft + WrongWayCells && now - _lastPromptMs > (open ? Math.Max(2000, _heedMs + 1000) : 2000))
+        if (open && NotGettingOn(now, p, left, naming, nearest) is Leg way)
         {
-            _leastLeft = _mostLeft = left;   // again only after five steps more
-            if (_guideCat != Cat.Enemies && _guideCat != Cat.Players)
-            {
-                Leg back = open ? WayFrom(HeardAt(p)) ?? leg : leg;
-                SayTurn(T($"Off the route. Go {back.Dir}", $"Fuera de la ruta. Ve {back.Dir}"));
-                _legEnd = leg.End;
-                _legStartLen = toTurn;
-                _legPrompted = false;
-                Told(now, back.Dir, back.Way);
-                return;
-            }
+            _legEnd = leg.End;
+            _legStartLen = toTurn;
+            _legPrompted = false;
+            SayWay(now, way);
+            return;
         }
 
         // A different leg than before (passed a turn, or the route was re-planned).
@@ -2455,6 +2509,7 @@ internal sealed partial class Navigator
                     _lastPromptWay = then.Way;
                     return;
                 }
+                if (open && then != leg) { SayWay(now, then); return; }
                 SayTurn(T($"Now {then.Dir}, {Steps(thenLen)}", $"Ahora {then.Dir}, {Steps(thenLen)}"));
                 Told(now, then.Dir, then.Way);
                 return;
@@ -2540,6 +2595,18 @@ internal sealed partial class Navigator
         return false;
     }
 
+    /// <summary>The route you are on is kept unless the new one is a good deal shorter: worked out
+    /// again every few seconds, one as long led round the other side and turned you about.</summary>
+    private bool StillGood(Vector2 p, List<(int X, int Y)> found)
+    {
+        if (found == null || _guidePath == null || !OnRoute(p) || found.Count < 2) return false;
+        int near = NearestOn(_guidePath, p, out float off);
+        if (off > 6f) return false;
+        for (int i = near; i < _guidePath.Count; i++)
+            if (!Passable(_guidePath[i].X, _guidePath[i].Y)) return false;
+        return PathLength(found) + 9f > PathLength(_guidePath, near) * 0.85f;
+    }
+
     private void TickGuide(long now, Vector2 p)
     {
         if (_guideTarget == null) return;
@@ -2552,6 +2619,7 @@ internal sealed partial class Navigator
 
         // Unexplored ground: the guide leads to where the unseen ground began (about 60 cells of
         // new ground on), then the list is worked out again.
+        if (ExploreMode && _guideTarget.E == null && _guideTarget.Cat == Cat.Unexplored && NothingLeftThere(now) && ExploreNext(p)) return;
         if (_guideTarget.E == null && _guideTarget.Cat is Cat.Unexplored or Cat.Explored && dist < 13f)
         {
             // Explore mode: on to the next unexplored ground (Mapping.cs).
@@ -2586,7 +2654,8 @@ internal sealed partial class Navigator
         {
             long began = System.Diagnostics.Stopwatch.GetTimestamp();
             var run = SpikeRoute(p);                  // over spikes by the plan, not the shortest way (Spikes.cs)
-            _guidePath = run ?? FindPath(p, _guideLastPos);
+            var found = run ?? FindPath(p, _guideLastPos);
+            _guidePath = run == null && StillGood(p, found) ? _guidePath : found;
             _guideGap = run != null ? 0f : _pathGap;
             _guideLegs = BuildLegs(_guidePath);
             _routeTo = _guideLastPos;

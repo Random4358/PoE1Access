@@ -369,6 +369,7 @@ public partial class PoE1AccessCore : BaseSettingsPlugin<PoE1AccessSettings>
     public override void OnClose()
     {
         try { _nav?.SaveInstanceNow(); } catch { }   // what this instance holds (InstanceMemory.cs)
+        try { _nav?.SaveTimes(); } catch { }   // TimeRecord.cs
         ReleaseInExileApiMutex();
         StopBackgroundLoop();
         try { _audio?.Dispose(); } catch { }
@@ -379,6 +380,7 @@ public partial class PoE1AccessCore : BaseSettingsPlugin<PoE1AccessSettings>
     public override void OnUnload()
     {
         try { _nav?.SaveInstanceNow(); } catch { }
+        try { _nav?.SaveTimes(); } catch { }
         ReleaseInExileApiMutex();
         StopBackgroundLoop();
         base.OnUnload();
@@ -510,6 +512,7 @@ public partial class PoE1AccessCore : BaseSettingsPlugin<PoE1AccessSettings>
             {
                 _nav.AnnounceNearby = Settings.AnnounceNearby.Value;
                 _nav.RoutePrompts = Settings.RoutePrompts.Value;
+                _nav.KeepTimes = Settings.TimeRecord.Value;
                 _nav.UnexploredMark = Settings.UnexploredMark.Value;
                 _nav.LootKind = Settings.LootSounds.Value ? LootKindOf : null;
                 _nav.ItemChosen = ItemChosen;
@@ -3347,6 +3350,7 @@ public partial class PoE1AccessCore : BaseSettingsPlugin<PoE1AccessSettings>
         if (spikes) _spikeWordUntilMs = _holdUntilMs = at + 1000;
         _lastSpoken = text;
         PluginLog.Write("Said: " + text.Replace("\r", " ").Replace("\n", " | "));
+        _nav?.NoteSpoken(text, interrupt, at);
         _speech.Speak(text, interrupt);
     }
 

@@ -105,6 +105,20 @@ public partial class PoE1AccessCore
     private int _titleReads;
     private long _titleCheck;
 
+    /// <summary>A flask as said when drunk: by what it gives, or by its kind. "Constant Medium Mana Flask
+    /// of Convection, magic, 2 uses left" took three seconds in the middle of a fight (30 Dec 2026).</summary>
+    private string ShortFlask(Entity item, string title)
+    {
+        var type = Try(() => _itemTypesReady ? GameController.Files.BaseItemTypes.Translate(item.Path) : null, null);
+        switch (type?.ClassName)
+        {
+            case "LifeFlask": return T("Life flask", "Frasco de vida");
+            case "ManaFlask": return T("Mana flask", "Frasco de maná");
+            case "HybridFlask": return T("Hybrid flask", "Frasco híbrido");
+        }
+        return string.IsNullOrEmpty(type?.BaseName) ? title : type.BaseName;
+    }
+
     private string KeptTitle(Entity item, bool withStack = true)
     {
         long now = _clock.ElapsedMilliseconds;
@@ -974,7 +988,7 @@ public partial class PoE1AccessCore
                 string key = slot == InventorySlotE.Flask1 ? label + " " + (s.PosX + 1) : label;
                 string title = KeptTitle(s.Item);
                 equipped[key] = (s.Item.Address, title);
-                if (slot == InventorySlotE.Flask1) flaskUses[key] = (FlaskUses(s.Item), title);
+                if (slot == InventorySlotE.Flask1) flaskUses[key] = (FlaskUses(s.Item), ShortFlask(s.Item, title));
             }
 
         // During an area load the lists come back empty for a moment: ignore that, or every
@@ -1027,8 +1041,8 @@ public partial class PoE1AccessCore
                 {
                     string flaskTitle = kv.Value.Title;
                     int usesLeft = kv.Value.Uses;
-                    Say(usesLeft == 1 ? T($"{flaskTitle}, 1 use left", $"{flaskTitle}, 1 uso restante")
-                        : T($"{flaskTitle}, {usesLeft} uses left", $"{flaskTitle}, {usesLeft} usos restantes"), false);
+                    Say(usesLeft == 1 ? T($"{flaskTitle}, 1 left", $"{flaskTitle}, queda 1")
+                        : T($"{flaskTitle}, {usesLeft} left", $"{flaskTitle}, quedan {usesLeft}"), false);
                 }
                 else if (before == 0 && kv.Value.Uses > 0 && !readyAgain.Contains(kv.Value.Title))
                     readyAgain.Add(kv.Value.Title);

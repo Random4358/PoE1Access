@@ -103,27 +103,7 @@ internal sealed partial class Navigator
 
     // ---- Explore mode ----
 
-    /// <summary>At unexplored ground the guide was leading to: the next one, or false when there is none.</summary>
-    private bool ExploreNext(Vector2 p)
-    {
-        _uxCache = null;
-        var options = UnexploredList(p).Where(s => (PosOf(s) - p).Length() > 20f).ToList();
-        // With a quest route, ground that holds an exit you have not found comes first, as the
-        // scanner's own hint says ("leads to a new exit"), without knowing which exit it is.
-        string newExit = T("leads to a new exit", "lleva a una salida nueva");
-        var next = (!string.IsNullOrEmpty(QuestRouteNext) ? options.FirstOrDefault(s => (s.Label ?? "").IndexOf(newExit, StringComparison.OrdinalIgnoreCase) >= 0) : null)
-                   ?? options.FirstOrDefault();
-        if (next == null) { _say(T("Area explored", "Área explorada")); return false; }
-        _guideTarget = next;
-        _scanChoice = next;
-        _guideName = NameOf(next, _guideItemName);
-        _guideLastPos = PosOf(next);
-        _guidePath = null;
-        _guidePathMs = 0;
-        ResetPrompts();
-        SayName(T($"Next: {_guideName}, {RouteText(p, _guideLastPos)}", $"Siguiente: {_guideName}, {RouteText(p, _guideLastPos)}"));
-        return true;
-    }
+    // Which ground comes next, and when: Explore.cs.
 
     // ---- Logging what an area holds ----
 
